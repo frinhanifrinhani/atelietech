@@ -8,12 +8,50 @@ use Illuminate\Database\Eloquent\Collection;
 
 class UserRepository
 {
-    /** @return LengthAwarePaginator<User> */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    /** @param array<string, mixed> $filters */
+    public function paginate(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return User::query()
-            ->with('role.permissions')
-            ->orderBy('name')
+        $query = User::query()
+            ->select('users.*')
+            ->with('role.permissions');
+
+        $search = trim((string) ($filters['search'] ?? ''));
+        if ($search !== '') {
+            $needle = mb_strtolower($search);
+
+            $query->where(function ($inner) use ($needle): void {
+                $inner
+                    ->whereRaw('LOWER(users.name) LIKE ?', ["%{$needle}%"])
+                    ->orWhereRaw('LOWER(users.email) LIKE ?', ["%{$needle}%"])
+                    ->orWhereHas('role', function ($roleQuery) use ($needle): void {
+                        $roleQuery->whereRaw('LOWER(name) LIKE ?', ["%{$needle}%"]);
+                    });
+            });
+        }
+
+        $status = strtolower(trim((string) ($filters['status'] ?? '')));
+        if (in_array($status, ['active', 'inactive'], true)) {
+            $query->where('users.is_active', $status === 'active');
+        }
+
+        $sort = (string) ($filters['sort'] ?? 'name');
+        $direction = strtolower((string) ($filters['direction'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSorts = ['name', 'email', 'created_at', 'role'];
+
+        if (! in_array($sort, $allowedSorts, true)) {
+            $sort = 'name';
+        }
+
+        if ($sort === 'role') {
+            $query
+                ->leftJoin('roles', 'roles.id', '=', 'users.role_id')
+                ->orderBy('roles.name', $direction);
+        } else {
+            $query->orderBy("users.{$sort}", $direction);
+        }
+
+        return $query
+            ->orderBy('users.id')
             ->paginate($perPage);
     }
 

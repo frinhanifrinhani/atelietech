@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import logoUrl from '@/assets/logo.svg'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -26,11 +27,14 @@ async function logout() {
   <div class="app-shell">
     <aside class="app-sidebar">
       <div class="sidebar-brand">
-        <div class="brand-mark">A</div>
-        <div>
-          <RouterLink class="brand-name" to="/dashboard">Atelie Tech</RouterLink>
-          <div class="brand-subtitle">Workspace</div>
-        </div>
+        <RouterLink class="brand-main" to="/dashboard" aria-label="Ateliê Tech - Dashboard">
+          <img class="brand-logo" :src="logoUrl" alt="" />
+          <span class="brand-name">
+            <span>Ateliê</span>
+            <small>Tech</small>
+          </span>
+        </RouterLink>
+        <div class="brand-subtitle">Workspace</div>
       </div>
 
       <nav class="sidebar-nav nav flex-column">

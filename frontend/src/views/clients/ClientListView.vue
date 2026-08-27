@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
@@ -27,6 +27,17 @@ const filters = reactive({
   status: '',
   sort: 'company_name',
   direction: 'asc',
+  perPage: 10,
+})
+
+const paginationPages = computed(() => {
+  const lastPage = meta.value?.last_page ?? 1
+  const currentPage = meta.value?.current_page ?? page.value
+  const maxVisible = 5
+  const start = Math.max(1, Math.min(currentPage - 2, lastPage - maxVisible + 1))
+  const end = Math.min(lastPage, start + maxVisible - 1)
+
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index)
 })
 
 async function loadClients(nextPage = 1) {
@@ -36,7 +47,7 @@ async function loadClients(nextPage = 1) {
   try {
     const response = await listClients({
       page: nextPage,
-      per_page: 10,
+      per_page: filters.perPage,
       search: filters.search || undefined,
       status: filters.status || undefined,
       sort: filters.sort,
@@ -147,6 +158,15 @@ onMounted(() => loadClients())
           <option value="desc">Decrescente</option>
         </select>
       </div>
+      <div class="filter-field filter-field--per-page">
+        <label for="client_per_page" class="form-label">Por pagina</label>
+        <select id="client_per_page" v-model.number="filters.perPage" class="form-select" @change="search">
+          <option :value="5">5</option>
+          <option :value="10">10</option>
+          <option :value="25">25</option>
+          <option :value="50">50</option>
+        </select>
+      </div>
       <button type="submit" class="btn btn-outline-primary filter-submit" :disabled="loading">Buscar</button>
     </form>
   </section>
@@ -180,7 +200,14 @@ onMounted(() => loadClients())
           </tr>
           <tr v-for="client in clients" v-else :key="client.id">
             <td data-label="Cliente">
-              <div class="fw-semibold">{{ client.company_name }}</div>
+              <RouterLink
+                v-if="auth.hasPermission('clients.view')"
+                class="table-primary-link"
+                :to="`/clients/${client.id}`"
+              >
+                {{ client.company_name }}
+              </RouterLink>
+              <div v-else class="fw-semibold">{{ client.company_name }}</div>
               <div class="small text-muted-strong">{{ client.business_area || 'Ramo nao informado' }}</div>
             </td>
             <td data-label="Documento">
@@ -198,30 +225,50 @@ onMounted(() => loadClients())
               <div class="small text-muted-strong mt-1">Cadastro: {{ client.registered_at || '-' }}</div>
             </td>
             <td data-label="Acoes">
-              <div class="row-actions">
-                <RouterLink v-if="auth.hasPermission('clients.view')" class="btn btn-sm btn-outline-secondary" :to="`/clients/${client.id}`">
-                  Ver
-                </RouterLink>
-                <RouterLink v-if="auth.hasPermission('clients.update')" class="btn btn-sm btn-outline-primary" :to="`/clients/${client.id}/edit`">
-                  Editar
-                </RouterLink>
+              <div class="row-actions dropdown">
                 <button
-                  v-if="auth.hasPermission('clients.inactivate')"
                   type="button"
-                  class="btn btn-sm"
-                  :class="client.status?.slug === 'ATIVO' ? 'btn-outline-warning' : 'btn-outline-success'"
-                  @click="askStatusChange(client)"
+                  class="btn btn-sm btn-outline-secondary dropdown-toggle row-actions-toggle"
+                  data-bs-toggle="dropdown"
+                  data-bs-boundary="viewport"
+                  aria-expanded="false"
                 >
-                  {{ client.status?.slug === 'ATIVO' ? 'Inativar' : 'Reativar' }}
+                  Ações
                 </button>
-                <button
-                  v-if="auth.hasPermission('clients.delete')"
-                  type="button"
-                  class="btn btn-sm btn-outline-danger"
-                  @click="askDelete(client)"
-                >
-                  Excluir
-                </button>
+                <ul class="dropdown-menu dropdown-menu-end row-actions-menu">
+                  <li>
+                    <RouterLink v-if="auth.hasPermission('clients.view')" class="dropdown-item" :to="`/clients/${client.id}`">
+                      Visualizar
+                    </RouterLink>
+                  </li>
+                  <li>
+                    <RouterLink v-if="auth.hasPermission('clients.update')" class="dropdown-item" :to="`/clients/${client.id}/edit`">
+                      Editar
+                    </RouterLink>
+                  </li>
+                  <li v-if="auth.hasPermission('clients.inactivate') || auth.hasPermission('clients.delete')"><hr class="dropdown-divider"></li>
+                  <li>
+                    <button
+                      v-if="auth.hasPermission('clients.inactivate')"
+                      type="button"
+                      class="dropdown-item"
+                      :class="client.status?.slug === 'ATIVO' ? 'text-warning-emphasis' : 'text-success'"
+                      @click="askStatusChange(client)"
+                    >
+                      {{ client.status?.slug === 'ATIVO' ? 'Inativar' : 'Reativar' }}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      v-if="auth.hasPermission('clients.delete')"
+                      type="button"
+                      class="dropdown-item text-danger"
+                      @click="askDelete(client)"
+                    >
+                      Excluir
+                    </button>
+                  </li>
+                </ul>
               </div>
             </td>
           </tr>
@@ -229,20 +276,37 @@ onMounted(() => loadClients())
       </table>
     </div>
 
-    <div v-if="meta && meta.last_page > 1" class="d-flex justify-content-between align-items-center border-top p-3">
+    <div v-if="meta && meta.last_page > 1" class="table-pagination">
       <span class="text-muted-strong small">Pagina {{ meta.current_page }} de {{ meta.last_page }}</span>
-      <div class="btn-group">
-        <button class="btn btn-outline-secondary btn-sm" :disabled="page <= 1 || loading" @click="loadClients(page - 1)">
-          Anterior
-        </button>
-        <button
-          class="btn btn-outline-secondary btn-sm"
-          :disabled="page >= meta.last_page || loading"
-          @click="loadClients(page + 1)"
-        >
-          Proxima
-        </button>
-      </div>
+      <nav aria-label="Paginacao de clientes">
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item" :class="{ disabled: page <= 1 || loading }">
+            <button class="page-link" type="button" :disabled="page <= 1 || loading" @click="loadClients(page - 1)">
+              Anterior
+            </button>
+          </li>
+          <li v-for="pageNumber in paginationPages" :key="pageNumber" class="page-item" :class="{ active: pageNumber === page }">
+            <button
+              class="page-link"
+              type="button"
+              :disabled="loading || pageNumber === page"
+              @click="loadClients(pageNumber)"
+            >
+              {{ pageNumber }}
+            </button>
+          </li>
+          <li class="page-item" :class="{ disabled: page >= meta.last_page || loading }">
+            <button
+              class="page-link"
+              type="button"
+              :disabled="page >= meta.last_page || loading"
+              @click="loadClients(page + 1)"
+            >
+              Proxima
+            </button>
+          </li>
+        </ul>
+      </nav>
     </div>
   </section>
 

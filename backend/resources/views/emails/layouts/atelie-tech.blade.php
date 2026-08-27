@@ -18,14 +18,23 @@
                         <td style="padding: 24px 28px; border-bottom: 1px solid #edf1f7; background: #ffffff;">
                             <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
                                 <tr>
-                                    <td width="44" height="44" align="center" valign="middle" style="width: 44px; height: 44px; border-radius: 8px; background: #3f6ad8; color: #ffffff; font-size: 18px; font-weight: 800;">
-                                        A
+                                    <td width="44" height="44" align="center" valign="middle" style="width: 44px; height: 44px;">
+                                        <svg width="44" height="44" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ateliê Tech">
+                                            <rect width="256" height="256" rx="56" fill="#111827"/>
+                                            <path d="M73 171L111 70H145L183 171H151L144 149H112L105 171H73Z" fill="#F8FAFC"/>
+                                            <path d="M119 126H137L128 96L119 126Z" fill="#0EA5E9"/>
+                                            <path d="M67 188H189" stroke="#2563EB" stroke-width="12" stroke-linecap="round"/>
+                                            <path d="M74 56H182" stroke="#0EA5E9" stroke-width="10" stroke-linecap="round"/>
+                                        </svg>
                                     </td>
                                     <td style="padding-left: 12px;">
-                                        <div style="color: #1f2937; font-size: 20px; font-weight: 800; line-height: 1.2;">
-                                            Ateliê Tech
+                                        <div style="color: #1f2937; font-size: 16px; font-weight: 800; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase;">
+                                            Ateliê
                                         </div>
-                                        <div style="margin-top: 2px; color: #6c7590; font-size: 13px; line-height: 1.4;">
+                                        <div style="margin-top: 4px; color: #2563eb; font-size: 13px; font-weight: 800; line-height: 1; letter-spacing: 0.18em; text-transform: uppercase;">
+                                            Tech
+                                        </div>
+                                        <div style="margin-top: 8px; color: #6c7590; font-size: 13px; line-height: 1.4; letter-spacing: 0; text-transform: none;">
                                             Gerenciamento de Projetos
                                         </div>
                                     </td>

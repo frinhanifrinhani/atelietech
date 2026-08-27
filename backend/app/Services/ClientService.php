@@ -23,7 +23,10 @@ class ClientService
     /** @param array<string, mixed> $filters */
     public function list(array $filters = []): LengthAwarePaginator
     {
-        $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        if (! in_array($perPage, [5, 10, 25, 50], true)) {
+            $perPage = 10;
+        }
 
         return $this->clients->paginate($filters, $perPage);
     }

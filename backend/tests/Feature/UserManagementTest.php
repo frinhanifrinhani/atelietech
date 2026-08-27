@@ -34,6 +34,43 @@ class UserManagementTest extends TestCase
             ->assertJsonStructure(['data']);
     }
 
+    public function test_user_list_can_be_filtered_and_sorted(): void
+    {
+        $admin = $this->createUser('administrador-geral', [
+            'name' => 'Administrador',
+            'email' => 'admin@example.com',
+        ]);
+        $developerRole = Role::query()->where('slug', 'desenvolvedor')->firstOrFail();
+        $managerRole = Role::query()->where('slug', 'gerente')->firstOrFail();
+
+        User::query()->create([
+            'role_id' => $developerRole->id,
+            'name' => 'Bruno Dev',
+            'email' => 'bruno.dev@example.com',
+            'password' => Hash::make('password'),
+            'is_active' => true,
+            'must_change_password' => false,
+        ]);
+        User::query()->create([
+            'role_id' => $managerRole->id,
+            'name' => 'Ana Gerente',
+            'email' => 'ana.gerente@example.com',
+            'password' => Hash::make('password'),
+            'is_active' => false,
+            'must_change_password' => false,
+        ]);
+
+        $this
+            ->actingAs($admin, 'sanctum')
+            ->getJson('/v1/users?search=gerente&status=inactive&per_page=5&sort=name&direction=desc')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', 5)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Ana Gerente')
+            ->assertJsonPath('data.0.is_active', false)
+            ->assertJsonPath('data.0.role.slug', 'gerente');
+    }
+
     public function test_user_without_users_view_permission_cannot_list_users(): void
     {
         $developer = $this->createUser('desenvolvedor');

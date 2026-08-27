@@ -274,9 +274,9 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/clients?search=Alpha&per_page=1&sort=registered_at&direction=desc')
+            ->getJson('/v1/clients?search=Alpha&per_page=5&sort=registered_at&direction=desc')
             ->assertOk()
-            ->assertJsonPath('meta.per_page', 1)
+            ->assertJsonPath('meta.per_page', 5)
             ->assertJsonPath('data.0.id', $active->id);
 
         $this

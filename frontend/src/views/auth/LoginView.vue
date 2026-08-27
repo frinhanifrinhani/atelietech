@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import logoUrl from '@/assets/logo.svg'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
@@ -35,9 +36,12 @@ async function submit() {
   <section class="auth-panel p-4 p-sm-5">
     <div class="mb-4">
       <div class="d-flex align-items-center gap-2 mb-3">
-        <div class="brand-mark">A</div>
+        <img class="brand-logo brand-logo--lg" :src="logoUrl" alt="" />
         <div>
-          <div class="fw-bold fs-3 lh-1">Atelie Tech</div>
+          <div class="auth-brand-name">
+            <span>Ateliê</span>
+            <small>Tech</small>
+          </div>
           <div class="small text-muted-strong mt-1">Gestao operacional</div>
         </div>
       </div>

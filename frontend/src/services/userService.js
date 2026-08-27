@@ -1,7 +1,7 @@
 import { api } from './api'
 
-export async function listUsers(page = 1) {
-  const { data } = await api.get('/users', { params: { page } })
+export async function listUsers(params = {}) {
+  const { data } = await api.get('/users', { params })
   return data
 }
 

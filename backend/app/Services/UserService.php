@@ -6,6 +6,7 @@ use App\Mail\WelcomeUserMail;
 use App\Models\User;
 use App\Repositories\RoleRepository;
 use App\Repositories\UserRepository;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
@@ -20,9 +21,15 @@ class UserService
     ) {
     }
 
-    public function list(int $perPage = 15)
+    /** @param array<string, mixed> $filters */
+    public function list(array $filters = []): LengthAwarePaginator
     {
-        return $this->users->paginate($perPage);
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        if (! in_array($perPage, [5, 10, 25, 50], true)) {
+            $perPage = 10;
+        }
+
+        return $this->users->paginate($filters, $perPage);
     }
 
     public function show(int $id): User
