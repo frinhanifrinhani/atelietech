@@ -50,6 +50,26 @@ Usuarios com `must_change_password = true` por fluxo autenticado podem fazer log
 - `PATCH /v1/users/{user}` requer `users.update`
 - `PATCH /v1/users/{user}/status` requer `users.activate`
 
+`GET /v1/users` retorna colecao paginada e aceita parametros opcionais de listagem:
+
+```text
+search
+status
+sort
+direction
+per_page
+page
+```
+
+Regras dos parametros:
+
+- `search`: busca por nome, e-mail ou nome do perfil.
+- `status`: aceita `active` ou `inactive`; vazio retorna todos.
+- `sort`: aceita `name`, `email`, `role` ou `created_at`; valores invalidos usam `name`.
+- `direction`: aceita `asc` ou `desc`; valores invalidos usam `asc`.
+- `per_page`: aceita apenas `5`, `10`, `25` ou `50`; o padrao e `10`.
+- `page`: pagina atual da colecao paginada.
+
 Decisao registrada: o endpoint de ativacao/inativacao foi definido como `PATCH /v1/users/{user}/status`, recebendo `is_active: boolean`. Esta escolha preserva a regra da especificacao de tratar ativacao/inativacao como permissao propria (`users.activate`) e evita misturar essa acao ao update cadastral comum.
 
 Decisao registrada: o endpoint `GET /v1/roles` lista apenas perfis ativos para preencher seletores de cadastro/edicao de usuarios. Ele nao altera a matriz de permissoes e nao autoriza por nome de perfil.
@@ -95,6 +115,7 @@ Foram previstos testes de feature para:
 - Login, logout, perfil autenticado e bloqueio de usuario inativo.
 - Primeiro acesso por token/hash unico, invalidacao do token apos uso, bloqueio de rotas internas ate troca de senha em fluxo autenticado e emissao de novo token apos definir senha.
 - CRUD/status de usuarios com checagem de permissoes.
+- Busca, filtro por status, ordenacao e paginacao da listagem de usuarios.
 - Matriz de permissoes.
 - Garantia de que a autorizacao nao depende do nome exibido do papel.
 

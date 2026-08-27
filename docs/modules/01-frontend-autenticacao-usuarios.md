@@ -69,6 +69,7 @@ Contratos considerados:
 - `GET /auth/me` retorna `data`.
 - Recursos de usuarios retornam `data`.
 - Colecao paginada de usuarios retorna `data` e `meta`.
+- `GET /users` aceita `search`, `status`, `sort`, `direction`, `per_page` e `page`.
 - Erros 422 seguem o formato Laravel com `message` e `errors`.
 - Erros 401/403 retornam `message`.
 
@@ -144,6 +145,19 @@ A autorizacao visual usa exclusivamente permissoes efetivas retornadas pelo back
 - Visualizacao de usuario
 - Pagina 403
 - Pagina 404
+
+A listagem de usuarios possui barra operacional no mesmo padrao de Clientes:
+
+- busca por nome, e-mail ou perfil;
+- filtro por status (`Todos`, `Ativos`, `Inativos`);
+- ordenacao por nome, e-mail, perfil ou criacao;
+- direcao crescente ou decrescente;
+- seletor de resultados por pagina com `5`, `10`, `25` e `50`, usando `10` como padrao;
+- paginacao numerada com links/botoes para paginas especificas;
+- nome do usuario como link para a tela de visualizacao quando houver `users.view`;
+- acoes agrupadas em dropdown por linha para reduzir ocupacao horizontal da tabela.
+
+O layout administrativo utiliza a logo azul do Atelie Tech em `frontend/src/assets/logo.svg`. Na sidebar, o conjunto logo + nome e link para `/dashboard`, com o subtitulo `Workspace` abaixo da marca.
 
 ## Componentes
 

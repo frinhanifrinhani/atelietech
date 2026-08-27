@@ -283,13 +283,17 @@ Menu:
 
 Telas:
 
-- listagem com busca, filtro por status, ordenacao e paginacao;
+- listagem com busca, filtro por status, ordenacao, seletor de resultados por pagina e paginacao numerada;
 - cadastro;
 - edicao;
 - detalhes;
 - inativacao;
 - reativacao;
 - exclusao logica.
+
+A listagem de clientes aceita os parametros `search`, `status`, `sort`, `direction`, `per_page` e `page` via API. O seletor de resultados por pagina permite `5`, `10`, `25` e `50`, usando `10` como padrao. A paginacao exibe numeros de pagina clicaveis, alem de controles de pagina anterior e proxima.
+
+Na tabela, o nome do cliente funciona como link para a tela de visualizacao quando o usuario possui `clients.view`. As acoes de linha foram agrupadas em dropdown para reduzir a largura ocupada pela coluna de acoes e manter a listagem mais legivel.
 
 Mascaras:
 
@@ -321,7 +325,7 @@ Cobertura principal:
 - atualizacao sem alterar status;
 - inativacao e reativacao;
 - soft delete;
-- busca, filtro, ordenacao e paginacao;
+- busca, filtro, ordenacao, paginacao e selecao de resultados por pagina;
 - auditoria `CREATE`, `UPDATE`, `DELETE`;
 - garantia de `clients.status_id` apontando para `CLIENT`.
 
