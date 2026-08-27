@@ -21,12 +21,15 @@ class WelcomeUserMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Seu acesso ao Atelie Tech');
+        return new Envelope(subject: 'Seu acesso ao Ateliê Tech foi criado');
     }
 
     public function content(): Content
     {
-        return new Content(view: 'emails.welcome-user');
+        return new Content(
+            view: 'emails.first-access',
+            text: 'emails.first-access-text',
+        );
     }
 
     public function attachments(): array

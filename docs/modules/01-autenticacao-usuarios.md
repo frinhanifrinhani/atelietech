@@ -97,3 +97,49 @@ Foram previstos testes de feature para:
 - CRUD/status de usuarios com checagem de permissoes.
 - Matriz de permissoes.
 - Garantia de que a autorizacao nao depende do nome exibido do papel.
+
+## Padrão visual de e-mails
+
+O Módulo 01 possui um layout base reutilizável para e-mails transacionais do Ateliê Tech em:
+
+```text
+backend/resources/views/emails/layouts/atelie-tech.blade.php
+```
+
+Esse layout define cabeçalho, área central de conteúdo e rodapé padronizados. A estrutura usa tabelas HTML e estilos inline para manter compatibilidade com Gmail, Outlook, clientes web, desktop e dispositivos móveis. O cabeçalho utiliza a marca textual `[A] Ateliê Tech`, sem depender de imagem externa.
+
+O e-mail de criação de usuário/primeiro acesso usa:
+
+```text
+backend/app/Mail/WelcomeUserMail.php
+backend/resources/views/emails/first-access.blade.php
+backend/resources/views/emails/first-access-text.blade.php
+```
+
+O assunto adotado é:
+
+```text
+Seu acesso ao Ateliê Tech foi criado
+```
+
+O template HTML exibe o link de primeiro acesso prioritariamente como botão `Definir minha senha` e mantém uma URL alternativa completa abaixo do botão para clientes de e-mail com restrições de clique. O token continua existindo apenas dentro da URL gerada pelo backend e não deve ser exibido como dado isolado, rótulo técnico ou campo separado.
+
+As configurações utilizadas permanecem externas ao código:
+
+```text
+FRONTEND_URL
+MAIL_FROM_ADDRESS
+MAIL_FROM_NAME
+```
+
+`FRONTEND_URL` define a origem do link `/first-access?email=...&token=...`. O remetente deve ser configurado por `MAIL_FROM_ADDRESS` e `MAIL_FROM_NAME`; em ambientes do Ateliê Tech, `MAIL_FROM_NAME` deve identificar o produto como `Ateliê Tech`. Não hardcodar endereço real de remetente em Mailables ou templates.
+
+Novos e-mails transacionais devem reutilizar `emails.layouts.atelie-tech` sempre que aplicável, criando apenas o template de conteúdo específico e, quando necessário, sua versão em texto puro. Evitar novos e-mails HTML completamente independentes para preservar consistência visual.
+
+Teste local recomendado:
+
+```bash
+php artisan test
+```
+
+Em ambiente com Papercut/Mailpit/Mailhog ou equivalente, criar um usuário pelo fluxo administrativo, abrir a mensagem capturada e conferir cabeçalho, botão, URL alternativa, versão texto e ausência de senha, hash ou token destacado fora da URL.
