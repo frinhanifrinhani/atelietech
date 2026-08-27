@@ -200,7 +200,7 @@ onMounted(() => loadClients())
             <td data-label="Acoes">
               <div class="row-actions">
                 <RouterLink v-if="auth.hasPermission('clients.view')" class="btn btn-sm btn-outline-secondary" :to="`/clients/${client.id}`">
-                  Visualizar
+                  Ver
                 </RouterLink>
                 <RouterLink v-if="auth.hasPermission('clients.update')" class="btn btn-sm btn-outline-primary" :to="`/clients/${client.id}/edit`">
                   Editar

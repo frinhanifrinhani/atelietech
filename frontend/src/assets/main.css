@@ -22,11 +22,16 @@
 }
 
 body {
+  min-height: 100vh;
   min-width: 320px;
   margin: 0;
   color: var(--app-ink);
   background: var(--app-bg);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+#app {
+  min-height: 100vh;
 }
 
 a {
@@ -271,8 +276,9 @@ a {
 }
 
 .content-wrap {
-  width: min(100%, 1240px);
-  padding: 28px;
+  width: 100%;
+  min-width: 0;
+  padding: 28px clamp(18px, 2vw, 32px);
 }
 
 .page-header {
@@ -326,6 +332,7 @@ a {
   border-radius: 8px;
   background: var(--app-surface);
   box-shadow: var(--app-shadow);
+  overflow: hidden;
 }
 
 .text-muted-strong {
@@ -441,7 +448,7 @@ a {
 
 .client-filter-bar {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(140px, 170px) minmax(150px, 180px) minmax(140px, 170px) auto;
+  grid-template-columns: minmax(320px, 1fr) minmax(140px, 180px) minmax(150px, 190px) minmax(140px, 180px) auto;
   gap: 12px;
   align-items: end;
 }
@@ -471,16 +478,18 @@ a {
 }
 
 .client-list-wrap {
-  overflow: visible;
+  overflow-x: auto;
 }
 
 .client-table {
   width: 100%;
+  min-width: 1080px;
   table-layout: fixed;
 }
 
 .client-table td {
   overflow-wrap: anywhere;
+  vertical-align: middle;
 }
 
 .client-table th:nth-child(1),
@@ -490,22 +499,22 @@ a {
 
 .client-table th:nth-child(2),
 .client-table td:nth-child(2) {
-  width: 22%;
+  width: 18%;
 }
 
 .client-table th:nth-child(3),
 .client-table td:nth-child(3) {
-  width: 24%;
+  width: 23%;
 }
 
 .client-table th:nth-child(4),
 .client-table td:nth-child(4) {
-  width: 15%;
+  width: 14%;
 }
 
 .client-table th:nth-child(5),
 .client-table td:nth-child(5) {
-  width: 12%;
+  width: 18%;
 }
 
 .document-type-badge {
@@ -524,13 +533,16 @@ a {
 .row-actions {
   display: flex;
   justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 5px;
 }
 
 .row-actions .btn {
-  padding-right: 0.55rem;
-  padding-left: 0.55rem;
+  min-width: 0;
+  padding: 0.36rem 0.55rem;
+  font-size: 0.78rem;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .entity-form {
@@ -757,6 +769,10 @@ a {
     width: 100%;
   }
 
+  .client-table {
+    min-width: 0;
+  }
+
   .client-table thead {
     display: none;
   }
@@ -786,7 +802,12 @@ a {
   }
 
   .row-actions {
+    flex-wrap: wrap;
     justify-content: flex-start;
+  }
+
+  .row-actions .btn {
+    min-width: 72px;
   }
 
   .filter-submit {
