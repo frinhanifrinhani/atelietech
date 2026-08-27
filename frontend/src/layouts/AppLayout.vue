@@ -1,0 +1,96 @@
+<script setup>
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
+
+const userName = computed(() => auth.user?.name || 'Usuario')
+const roleName = computed(() => auth.role?.name || 'Perfil nao informado')
+const initials = computed(() => userName.value
+  .split(' ')
+  .filter(Boolean)
+  .slice(0, 2)
+  .map((part) => part[0])
+  .join('')
+  .toUpperCase())
+
+async function logout() {
+  await auth.logout()
+  router.push({ name: 'login' })
+}
+</script>
+
+<template>
+  <div class="app-shell">
+    <aside class="app-sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">A</div>
+        <div>
+          <RouterLink class="brand-name" to="/dashboard">Atelie Tech</RouterLink>
+          <div class="brand-subtitle">Workspace</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav nav flex-column">
+        <div class="sidebar-section-label">Operacao</div>
+        <RouterLink class="nav-link" to="/dashboard">
+          <span class="nav-icon">D</span>
+          <span>Dashboard</span>
+        </RouterLink>
+        <RouterLink v-if="auth.hasPermission('clients.view')" class="nav-link" to="/clients">
+          <span class="nav-icon">C</span>
+          <span>Clientes</span>
+        </RouterLink>
+        <div v-if="auth.hasPermission('users.view')" class="sidebar-nav-group">
+          <div class="sidebar-section-label">Administracao</div>
+          <RouterLink class="nav-link" to="/users">
+            <span class="nav-icon">U</span>
+            <span>Usuarios</span>
+          </RouterLink>
+        </div>
+      </nav>
+
+      <div class="user-chip">
+        <div class="avatar-initials">{{ initials || 'U' }}</div>
+        <div class="min-w-0">
+          <div class="fw-semibold text-truncate">{{ userName }}</div>
+          <div class="small text-muted-strong text-truncate">{{ roleName }}</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      <header class="app-header">
+        <div class="header-context">
+          <div class="small text-muted-strong">Sessao atual</div>
+          <div class="fw-semibold">{{ roleName }}</div>
+        </div>
+        <div class="header-search">
+          <input class="form-control" type="search" placeholder="Digite para buscar" disabled>
+        </div>
+        <div class="header-actions">
+          <button class="header-icon-button" type="button" aria-label="Notificacoes" disabled>
+            <span class="notification-dot"></span>
+          </button>
+          <div class="header-user d-none d-md-flex">
+            <div class="avatar-initials avatar-initials--sm">{{ initials || 'U' }}</div>
+            <span>{{ userName }}</span>
+          </div>
+          <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="auth.loading" @click="logout">
+            Sair
+          </button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <div v-if="auth.accessDeniedMessage" class="alert alert-warning alert-dismissible fade show" role="alert">
+          {{ auth.accessDeniedMessage }}
+          <button type="button" class="btn-close" @click="auth.accessDeniedMessage = ''"></button>
+        </div>
+        <RouterView />
+      </main>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,99 @@
+# Modulo 01 - Autenticacao, Usuarios, Papeis e Permissoes
+
+Fonte funcional: `docs/01-especificacao-mvp.md`, `docs/02-modelo-dados.md` e `docs/03-modulos-mvp.md`.
+
+## Escopo implementado
+
+- Backend Laravel com API REST.
+- Autenticacao via Laravel Sanctum.
+- Arquitetura Controller -> Service -> Repository -> Model.
+- Usuarios com um unico papel ativo por `users.role_id`.
+- Autorizacao por permissoes efetivas em `roles -> role_permissions -> permissions`.
+- Nenhuma decisao de autorizacao baseada no nome do papel.
+- Cadastro administrativo de usuarios com link unico de primeiro acesso enviado por e-mail.
+- Nenhum modulo de clientes, projetos, ciclos, status, tarefas, subtarefas ou anexos implementado nesta etapa.
+
+## Tabelas do modulo
+
+- `roles`
+- `permissions`
+- `role_permissions`
+- `users`
+- `password_reset_tokens`
+- `personal_access_tokens`
+
+As tabelas padrao de infraestrutura do Laravel, como cache, jobs e sessoes, podem existir por scaffold, mas nao representam modulos funcionais do MVP.
+
+## Endpoints
+
+### Autenticacao
+
+- `POST /v1/auth/login`
+- `POST /v1/auth/first-access`
+- `POST /v1/auth/logout`
+- `GET /v1/auth/me`
+- `PUT /v1/auth/change-password`
+
+Usuarios inativos nao podem fazer login. Caso um usuario autenticado seja inativado, as proximas requisicoes autenticadas sao rejeitadas com HTTP 401 e o token atual e revogado.
+
+O endpoint publico `POST /v1/auth/first-access` recebe `email`, `token`, `password` e `password_confirmation`. Ele valida o token gerado no cadastro, define a senha do usuario, remove o token de primeiro acesso, marca `must_change_password = false`, revoga tokens anteriores e retorna novo token Sanctum.
+
+Usuarios com `must_change_password = true` por fluxo autenticado podem fazer login, consultar `/v1/auth/me`, alterar senha em `/v1/auth/change-password` e fazer logout. Demais rotas protegidas retornam HTTP 403 ate a troca da senha.
+
+### Usuarios
+
+- `GET /v1/roles` requer uma das permissoes: `users.view`, `users.create` ou `users.update`
+- `GET /v1/users` requer `users.view`
+- `GET /v1/users/{user}` requer `users.view`
+- `POST /v1/users` requer `users.create`
+- `PUT /v1/users/{user}` requer `users.update`
+- `PATCH /v1/users/{user}` requer `users.update`
+- `PATCH /v1/users/{user}/status` requer `users.activate`
+
+Decisao registrada: o endpoint de ativacao/inativacao foi definido como `PATCH /v1/users/{user}/status`, recebendo `is_active: boolean`. Esta escolha preserva a regra da especificacao de tratar ativacao/inativacao como permissao propria (`users.activate`) e evita misturar essa acao ao update cadastral comum.
+
+Decisao registrada: o endpoint `GET /v1/roles` lista apenas perfis ativos para preencher seletores de cadastro/edicao de usuarios. Ele nao altera a matriz de permissoes e nao autoriza por nome de perfil.
+
+Decisao registrada: `POST /v1/users` recebe apenas `name`, `email` e `role_id`. O backend gera senha inicial interna segura, salva somente o hash, marca `must_change_password = true`, cria token unico em `password_reset_tokens` e envia por e-mail um link `/first-access?email=...&token=...`. A resposta nao retorna senha nem token.
+
+Se o envio do e-mail falhar, a API retorna erro claro sem expor senha inicial, token ou link. A falha tecnica pode ser reportada nos logs sem registrar dados sensiveis.
+
+Para ambiente local com Papercut na porta 25, o `.env` deve usar:
+
+```text
+MAIL_MAILER=smtp
+MAIL_HOST=127.0.0.1
+MAIL_PORT=25
+```
+
+## Seeds
+
+O seeder cria os papeis oficiais, permissoes oficiais e matriz de permissoes por `role_permissions`.
+
+O usuario administrador inicial so e criado quando todas as variaveis abaixo estiverem definidas no `.env` local:
+
+- `INITIAL_ADMIN_NAME`
+- `INITIAL_ADMIN_EMAIL`
+- `INITIAL_ADMIN_PASSWORD`
+
+Esse usuario inicial permanece com `must_change_password = false`.
+
+O arquivo `.env` permanece ignorado pelo Git. O `.env.example` contem apenas os nomes das variaveis, sem valores reais.
+
+## Matriz de permissoes
+
+- Administrador Geral: todas as permissoes oficiais cadastradas.
+- Gerente: `clients.view`, `clients.create`, `clients.update`, `clients.delete`, `projects.view`, `projects.create`, `projects.update`, `projects.delete`.
+- Product Owner: `projects.view`, `projects.create`, `projects.update`, `projects.delete`.
+- Scrum Master: `cycles.view`, `cycles.move`.
+- Desenvolvedor: `tasks.view`, `tasks.move`, `subtasks.view`, `subtasks.create`, `subtasks.update`, `subtasks.assign`.
+
+## Testes
+
+Foram previstos testes de feature para:
+
+- Login, logout, perfil autenticado e bloqueio de usuario inativo.
+- Primeiro acesso por token/hash unico, invalidacao do token apos uso, bloqueio de rotas internas ate troca de senha em fluxo autenticado e emissao de novo token apos definir senha.
+- CRUD/status de usuarios com checagem de permissoes.
+- Matriz de permissoes.
+- Garantia de que a autorizacao nao depende do nome exibido do papel.
