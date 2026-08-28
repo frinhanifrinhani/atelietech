@@ -10,6 +10,7 @@ import { extractErrorMessage } from '@/services/api'
 import { deleteClient, getClient, updateClientStatus } from '@/services/clientService'
 import { listProjects } from '@/services/projectService'
 import { useAuthStore } from '@/stores/auth'
+import { formatDate } from '@/utils/dateUtils'
 import { formatDocument } from '@/utils/documentUtils'
 
 const auth = useAuthStore()
@@ -152,7 +153,7 @@ onMounted(async () => {
       </div>
       <div class="summary-date">
         <div class="text-muted-strong small mb-1">Data de cadastro</div>
-        <div class="fw-semibold">{{ client.registered_at || 'Nao informado' }}</div>
+        <div class="fw-semibold">{{ formatDate(client.registered_at) }}</div>
       </div>
     </div>
 
@@ -175,7 +176,7 @@ onMounted(async () => {
       </div>
       <div class="detail-item">
         <div class="text-muted-strong small mb-1">Atualizado em</div>
-        <div>{{ client.updated_at || 'Nao informado' }}</div>
+        <div>{{ formatDate(client.updated_at) }}</div>
       </div>
       <div class="detail-item detail-item--wide">
         <div class="text-muted-strong small mb-1">Resumo inicial</div>
@@ -231,7 +232,7 @@ onMounted(async () => {
               <StatusBadge :active="project.status?.slug === 'ATIVO'" :label="project.status?.name || project.status?.slug" />
             </td>
             <td data-label="Criacao">
-              <div>{{ project.created_at || '-' }}</div>
+              <div>{{ formatDate(project.created_at, '-') }}</div>
             </td>
             <td data-label="Acoes">
               <div class="row-actions">

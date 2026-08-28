@@ -10,6 +10,7 @@ import { extractErrorMessage } from '@/services/api'
 import { listClients } from '@/services/clientService'
 import { deleteProject, listProjects, updateProjectStatus } from '@/services/projectService'
 import { useAuthStore } from '@/stores/auth'
+import { formatDate } from '@/utils/dateUtils'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -273,8 +274,8 @@ onMounted(() => {
               <StatusBadge :active="project.status?.slug === 'ATIVO'" :label="statusLabel(project.status)" />
             </td>
             <td data-label="Criacao">
-              <div>{{ project.created_at || '-' }}</div>
-              <div class="small text-muted-strong">Atualizado: {{ project.updated_at || '-' }}</div>
+              <div>{{ formatDate(project.created_at, '-') }}</div>
+              <div class="small text-muted-strong">Atualizado: {{ formatDate(project.updated_at, '-') }}</div>
             </td>
             <td data-label="Acoes">
               <div class="row-actions dropdown">

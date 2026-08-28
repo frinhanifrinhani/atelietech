@@ -9,6 +9,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { extractErrorMessage } from '@/services/api'
 import { deleteProject, getProject, updateProjectStatus } from '@/services/projectService'
 import { useAuthStore } from '@/stores/auth'
+import { formatDate } from '@/utils/dateUtils'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -129,7 +130,7 @@ onMounted(async () => {
       </div>
       <div class="summary-date">
         <div class="text-muted-strong small mb-1">Data de criacao</div>
-        <div class="fw-semibold">{{ project.created_at || 'Nao informado' }}</div>
+        <div class="fw-semibold">{{ formatDate(project.created_at) }}</div>
       </div>
     </div>
 
@@ -151,7 +152,7 @@ onMounted(async () => {
       </div>
       <div class="detail-item">
         <div class="text-muted-strong small mb-1">Atualizado em</div>
-        <div>{{ project.updated_at || 'Nao informado' }}</div>
+        <div>{{ formatDate(project.updated_at) }}</div>
       </div>
       <div class="detail-item detail-item--wide">
         <div class="text-muted-strong small mb-1">Descricao</div>

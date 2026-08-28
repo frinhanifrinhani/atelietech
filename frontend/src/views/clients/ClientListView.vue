@@ -8,6 +8,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { extractErrorMessage } from '@/services/api'
 import { deleteClient, listClients, updateClientStatus } from '@/services/clientService'
 import { useAuthStore } from '@/stores/auth'
+import { formatDate } from '@/utils/dateUtils'
 import { formatDocument } from '@/utils/documentUtils'
 
 const auth = useAuthStore()
@@ -222,7 +223,7 @@ onMounted(() => loadClients())
             </td>
             <td data-label="Situacao">
               <StatusBadge :active="client.status?.slug === 'ATIVO'" />
-              <div class="small text-muted-strong mt-1">Cadastro: {{ client.registered_at || '-' }}</div>
+              <div class="small text-muted-strong mt-1">Cadastro: {{ formatDate(client.registered_at, '-') }}</div>
             </td>
             <td data-label="Acoes">
               <div class="row-actions dropdown">

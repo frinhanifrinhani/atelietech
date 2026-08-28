@@ -8,6 +8,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { extractErrorMessage } from '@/services/api'
 import { getUser } from '@/services/userService'
 import { useAuthStore } from '@/stores/auth'
+import { formatDate } from '@/utils/dateUtils'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -67,11 +68,11 @@ onMounted(loadUser)
       </div>
       <div class="col-12 col-lg-6">
         <div class="text-muted-strong small mb-1">Criado em</div>
-        <div>{{ user.created_at || 'Nao informado' }}</div>
+        <div>{{ formatDate(user.created_at) }}</div>
       </div>
       <div class="col-12 col-lg-6">
         <div class="text-muted-strong small mb-1">Atualizado em</div>
-        <div>{{ user.updated_at || 'Nao informado' }}</div>
+        <div>{{ formatDate(user.updated_at) }}</div>
       </div>
     </div>
   </section>

@@ -241,6 +241,8 @@ Na tabela, o nome do projeto funciona como link para a tela de visualizacao quan
 
 O formulario de projeto carrega clientes reais pela API e envia apenas `client_id`, `name` e `description`. O status nao fica exposto no cadastro/edicao.
 
+Datas exibidas no frontend sao formatadas no padrao `dd/mm/yyyy`.
+
 ## Integracao com Clientes
 
 A tela de detalhe de cliente passou a exibir uma secao `Projetos do cliente` quando o usuario possui `projects.view`.
