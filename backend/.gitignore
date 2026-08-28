@@ -20,14 +20,7 @@
 /public/storage
 /storage/*.key
 /storage/pail
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-=======
 /storage/framework/views
->>>>>>> Stashed changes
-=======
-/storage/framework/views
->>>>>>> Stashed changes
 /vendor
 database/*.sqlite
 _ide_helper.php

@@ -16,6 +16,7 @@ describe('router permissions', () => {
 
     expect(allRoutes.find((route) => route.name === 'dashboard').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'clients.index').meta.requiresAuth).toBe(true)
+    expect(allRoutes.find((route) => route.name === 'projects.index').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'users.index').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'change-password').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'change-password').meta.allowsPasswordChange).toBe(true)
@@ -36,5 +37,14 @@ describe('router permissions', () => {
     expect(allRoutes.find((route) => route.name === 'clients.create').meta.requiredPermission).toBe('clients.create')
     expect(allRoutes.find((route) => route.name === 'clients.show').meta.requiredPermission).toBe('clients.view')
     expect(allRoutes.find((route) => route.name === 'clients.edit').meta.requiredPermission).toBe('clients.update')
+  })
+
+  it('declara permissoes necessarias nas rotas de projetos', () => {
+    const allRoutes = flattenRoutes(routes)
+
+    expect(allRoutes.find((route) => route.name === 'projects.index').meta.requiredPermission).toBe('projects.view')
+    expect(allRoutes.find((route) => route.name === 'projects.create').meta.requiredPermission).toBe('projects.create')
+    expect(allRoutes.find((route) => route.name === 'projects.show').meta.requiredPermission).toBe('projects.view')
+    expect(allRoutes.find((route) => route.name === 'projects.edit').meta.requiredPermission).toBe('projects.update')
   })
 })

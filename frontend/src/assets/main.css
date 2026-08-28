@@ -504,6 +504,13 @@ a {
   align-items: end;
 }
 
+.project-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(180px, 240px) minmax(120px, 150px) minmax(130px, 160px) minmax(120px, 150px) minmax(100px, 125px) auto;
+  gap: 12px;
+  align-items: end;
+}
+
 .filter-field {
   min-width: 0;
 }
@@ -604,6 +611,31 @@ a {
 
 .client-table th:nth-child(5),
 .client-table td:nth-child(5) {
+  width: 12%;
+}
+
+.project-table th:nth-child(1),
+.project-table td:nth-child(1) {
+  width: 31%;
+}
+
+.project-table th:nth-child(2),
+.project-table td:nth-child(2) {
+  width: 24%;
+}
+
+.project-table th:nth-child(3),
+.project-table td:nth-child(3) {
+  width: 13%;
+}
+
+.project-table th:nth-child(4),
+.project-table td:nth-child(4) {
+  width: 20%;
+}
+
+.project-table th:nth-child(5),
+.project-table td:nth-child(5) {
   width: 12%;
 }
 
@@ -860,6 +892,7 @@ a {
 
   .dashboard-grid,
   .client-filter-bar,
+  .project-filter-bar,
   .detail-grid {
     grid-template-columns: 1fr;
   }

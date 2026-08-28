@@ -9,6 +9,10 @@ import ClientDetailView from '@/views/clients/ClientDetailView.vue'
 import ClientEditView from '@/views/clients/ClientEditView.vue'
 import ClientListView from '@/views/clients/ClientListView.vue'
 import DashboardView from '@/views/dashboard/DashboardView.vue'
+import ProjectCreateView from '@/views/projects/ProjectCreateView.vue'
+import ProjectDetailView from '@/views/projects/ProjectDetailView.vue'
+import ProjectEditView from '@/views/projects/ProjectEditView.vue'
+import ProjectListView from '@/views/projects/ProjectListView.vue'
 import UserListView from '@/views/users/UserListView.vue'
 import UserCreateView from '@/views/users/UserCreateView.vue'
 import UserEditView from '@/views/users/UserEditView.vue'
@@ -90,6 +94,30 @@ export const routes = [
         name: 'clients.edit',
         component: ClientEditView,
         meta: { requiredPermission: 'clients.update' },
+      },
+      {
+        path: 'projects',
+        name: 'projects.index',
+        component: ProjectListView,
+        meta: { requiredPermission: 'projects.view' },
+      },
+      {
+        path: 'projects/create',
+        name: 'projects.create',
+        component: ProjectCreateView,
+        meta: { requiredPermission: 'projects.create' },
+      },
+      {
+        path: 'projects/:id',
+        name: 'projects.show',
+        component: ProjectDetailView,
+        meta: { requiredPermission: 'projects.view' },
+      },
+      {
+        path: 'projects/:id/edit',
+        name: 'projects.edit',
+        component: ProjectEditView,
+        meta: { requiredPermission: 'projects.update' },
       },
       {
         path: 'users',

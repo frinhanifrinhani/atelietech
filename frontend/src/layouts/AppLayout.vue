@@ -47,6 +47,10 @@ async function logout() {
           <span class="nav-icon">C</span>
           <span>Clientes</span>
         </RouterLink>
+        <RouterLink v-if="auth.hasPermission('projects.view')" class="nav-link" to="/projects">
+          <span class="nav-icon">P</span>
+          <span>Projetos</span>
+        </RouterLink>
         <div v-if="auth.hasPermission('users.view')" class="sidebar-nav-group">
           <div class="sidebar-section-label">Administracao</div>
           <RouterLink class="nav-link" to="/users">
