@@ -21,6 +21,10 @@
 /storage/*.key
 /storage/pail
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
+=======
+/storage/framework/views
+>>>>>>> Stashed changes
 =======
 /storage/framework/views
 >>>>>>> Stashed changes
