@@ -1,0 +1,175 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import AuthLayout from '@/layouts/AuthLayout.vue'
+import AppLayout from '@/layouts/AppLayout.vue'
+import ChangePasswordView from '@/views/auth/ChangePasswordView.vue'
+import LoginView from '@/views/auth/LoginView.vue'
+import ClientCreateView from '@/views/clients/ClientCreateView.vue'
+import ClientDetailView from '@/views/clients/ClientDetailView.vue'
+import ClientEditView from '@/views/clients/ClientEditView.vue'
+import ClientListView from '@/views/clients/ClientListView.vue'
+import DashboardView from '@/views/dashboard/DashboardView.vue'
+import UserListView from '@/views/users/UserListView.vue'
+import UserCreateView from '@/views/users/UserCreateView.vue'
+import UserEditView from '@/views/users/UserEditView.vue'
+import UserDetailView from '@/views/users/UserDetailView.vue'
+import ForbiddenView from '@/views/errors/ForbiddenView.vue'
+import NotFoundView from '@/views/errors/NotFoundView.vue'
+
+export const routes = [
+  {
+    path: '/login',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'login',
+        component: LoginView,
+        meta: { guestOnly: true },
+      },
+    ],
+  },
+  {
+    path: '/change-password',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'change-password',
+        component: ChangePasswordView,
+        meta: { requiresAuth: true, allowsPasswordChange: true },
+      },
+    ],
+  },
+  {
+    path: '/first-access',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'first-access',
+        component: ChangePasswordView,
+        meta: { guestOnly: true },
+      },
+    ],
+  },
+  {
+    path: '/',
+    component: AppLayout,
+    meta: { requiresAuth: true },
+    children: [
+      {
+        path: '',
+        redirect: '/dashboard',
+      },
+      {
+        path: 'dashboard',
+        name: 'dashboard',
+        component: DashboardView,
+      },
+      {
+        path: 'clients',
+        name: 'clients.index',
+        component: ClientListView,
+        meta: { requiredPermission: 'clients.view' },
+      },
+      {
+        path: 'clients/create',
+        name: 'clients.create',
+        component: ClientCreateView,
+        meta: { requiredPermission: 'clients.create' },
+      },
+      {
+        path: 'clients/:id',
+        name: 'clients.show',
+        component: ClientDetailView,
+        meta: { requiredPermission: 'clients.view' },
+      },
+      {
+        path: 'clients/:id/edit',
+        name: 'clients.edit',
+        component: ClientEditView,
+        meta: { requiredPermission: 'clients.update' },
+      },
+      {
+        path: 'users',
+        name: 'users.index',
+        component: UserListView,
+        meta: { requiredPermission: 'users.view' },
+      },
+      {
+        path: 'users/create',
+        name: 'users.create',
+        component: UserCreateView,
+        meta: { requiredPermission: 'users.create' },
+      },
+      {
+        path: 'users/:id',
+        name: 'users.show',
+        component: UserDetailView,
+        meta: { requiredPermission: 'users.view' },
+      },
+      {
+        path: 'users/:id/edit',
+        name: 'users.edit',
+        component: UserEditView,
+        meta: { requiredPermission: 'users.update' },
+      },
+    ],
+  },
+  {
+    path: '/403',
+    name: 'forbidden',
+    component: ForbiddenView,
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: NotFoundView,
+  },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+
+  if (!auth.initialized) {
+    try {
+      await auth.initialize()
+    } catch {
+      if (to.meta.requiresAuth) {
+        return { name: 'login', query: { redirect: to.fullPath } }
+      }
+    }
+  }
+
+  if (to.meta.guestOnly && auth.authenticated) {
+    return { name: auth.mustChangePassword ? 'change-password' : 'dashboard' }
+  }
+
+  if (to.meta.requiresAuth && !auth.authenticated) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  if (auth.authenticated && auth.mustChangePassword && !to.meta.allowsPasswordChange) {
+    return { name: 'change-password' }
+  }
+
+  if (to.name === 'change-password' && auth.authenticated && !auth.mustChangePassword) {
+    return { name: 'dashboard' }
+  }
+
+  const requiredPermission = to.meta.requiredPermission
+
+  if (requiredPermission && !auth.hasPermission(requiredPermission)) {
+    return { name: 'forbidden' }
+  }
+
+  return true
+})
+
+export default router
