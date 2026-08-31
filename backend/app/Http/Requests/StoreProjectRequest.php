@@ -18,6 +18,8 @@ class StoreProjectRequest extends FormRequest
             'name' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string'],
             'status_id' => ['prohibited'],
+            'current_process_stage_id' => ['prohibited'],
+            'iteration_number' => ['prohibited'],
         ];
     }
 }

@@ -6,56 +6,80 @@ Fonte funcional e tecnica analisada:
 - `docs/02-modelo-dados.md`
 - `docs/03-decisoes-arquiteturais-regras-complementares.md`
 - `docs/modules/01-autenticacao-usuarios.md`
-- `docs/modules/01-frontend-autenticacao-usuarios.md`
 - `docs/modules/02-clientes.md`
-- implementacao atual do backend e frontend dos modulos 01 e 02
+- `docs/modules/04-configuracao-processo.md`
 
 ## Objetivo
 
-Implementar o gerenciamento de projetos de ponta a ponta:
+Implementar e manter o gerenciamento de Projetos como entidade operacional central do processo:
 
 ```text
-PostgreSQL -> Backend Laravel -> API REST -> Frontend Vue
+Cliente -> Projeto -> Iteracao atual -> Etapa atual do processo
 ```
 
-Ficaram fora desta etapa: Ciclos, Etapas do processo, Kanban, Tarefas, Subtarefas e Anexos.
+O Projeto e movimentado diretamente entre etapas. Nao existe entidade intermediaria ativa no MVP.
 
 ## Migration
 
-Migration criada:
+Migration original:
 
 - `2026_08_27_000001_create_projects_table.php`
 
-Tabela criada no schema PostgreSQL `atelie-tech`:
+Migration incremental da refatoracao:
 
-- `projects`
+- `2026_08_29_000001_replace_cycles_with_project_iterations.php`
+
+A migration incremental adiciona:
+
+- `projects.current_process_stage_id`
+- `projects.iteration_number`
+- `project_stage_movements`
+
+Tambem remove estruturas e permissoes obsoletas da arquitetura substituida quando presentes no banco.
 
 ## Tabela `projects`
 
-Campos:
+Campos principais:
 
 - `id`
 - `client_id`
 - `status_id`
+- `current_process_stage_id`
+- `iteration_number`
 - `name`
 - `description`
 - `created_at`
 - `updated_at`
 - `deleted_at`
 
-Constraints e indices:
+`current_process_stage_id` aponta para `process_stages.id`. O schema permite nullable para seguranca de migration, mas a criacao pelo Service exige uma etapa ativa.
 
-- PK `id`
-- FK `client_id -> clients.id`
-- FK `status_id -> statuses.id`
-- check PostgreSQL de `name` nao vazio
-- indices em `client_id`, `status_id`, `name` e `deleted_at`
+`iteration_number` inicia em `1`, e controlado pelo backend e possui check `>= 1`.
+
+## Tabela `project_stage_movements`
+
+Campos:
+
+- `id`
+- `project_id`
+- `iteration_number`
+- `from_process_stage_id`
+- `to_process_stage_id`
+- `moved_by_user_id`
+- `pending_tasks_count`
+- `pending_tasks_justification`
+- `moved_at`
+- `created_at`
+
+Toda movimentacao registra a iteracao vigente. Ao iniciar nova iteracao, o sistema registra a transicao da etapa anterior para a primeira etapa ativa usando a nova iteracao.
+
+Projetos existentes recebem etapa atual e `iteration_number = 1` quando houver etapa ativa, sem criacao de historico retroativo falso.
 
 ## Status
 
-Projetos usam a tabela centralizada `statuses`.
+Projetos usam `statuses` com `entity_type = PROJECT`.
 
-Status oficiais da entidade `PROJECT`:
+Status oficiais:
 
 ```text
 ATIVO
@@ -64,52 +88,38 @@ CANCELADO
 INATIVO
 ```
 
-O status inicial de todo projeto criado pela API e:
-
-```text
-entity_type = PROJECT
-slug = ATIVO
-```
-
-Nenhuma regra depende de ID numerico fixo. A compatibilidade entre projeto e status e resolvida na camada Service por `entity_type + slug`.
-
-Nesta etapa, a acao funcional implementada permite alternar somente entre `ATIVO` e `INATIVO`. `CONCLUIDO` e `CANCELADO` permanecem como status oficiais consultaveis/filtraveis, mas nao receberam fluxo de conclusao ou cancelamento porque esses processos pertencem a regras futuras ainda nao implementadas.
-
 ## Backend
 
-Arquitetura mantida:
-
-```text
-Controller -> Service -> Repository -> Model
-```
-
-Arquivos criados:
+Arquivos principais:
 
 - `app/Models/Project.php`
+- `app/Models/ProjectStageMovement.php`
 - `app/Repositories/ProjectRepository.php`
+- `app/Repositories/ProjectStageMovementRepository.php`
 - `app/Services/ProjectService.php`
 - `app/Http/Controllers/Api/ProjectController.php`
 - `app/Http/Requests/StoreProjectRequest.php`
 - `app/Http/Requests/UpdateProjectRequest.php`
-- `app/Http/Requests/ChangeProjectStatusRequest.php`
+- `app/Http/Requests/MoveProjectRequest.php`
+- `app/Http/Requests/CompleteProjectRequest.php`
+- `app/Http/Requests/CancelProjectRequest.php`
 - `app/Http/Resources/ProjectResource.php`
-
-Arquivos alterados:
-
-- `app/Models/Client.php`
-- `app/Models/Status.php`
-- `routes/api.php`
+- `app/Http/Resources/ProjectStageMovementResource.php`
 
 Relacionamentos:
 
 - `Project belongsTo Client`
 - `Project belongsTo Status`
-- `Client hasMany Projects`
-- `Status hasMany Projects`
+- `Project belongsTo ProcessStage as currentProcessStage`
+- `Project hasMany ProjectStageMovement`
+- `ProjectStageMovement belongsTo Project`
+- `ProjectStageMovement belongsTo ProcessStage as fromStage`
+- `ProjectStageMovement belongsTo ProcessStage as toStage`
+- `ProjectStageMovement belongsTo User as movedBy`
 
 ## API
 
-Rotas implementadas sob o prefixo real da aplicacao, `v1`:
+Rotas sob `v1`:
 
 ```http
 GET    /v1/projects
@@ -118,86 +128,62 @@ GET    /v1/projects/{project}
 PUT    /v1/projects/{project}
 PATCH  /v1/projects/{project}
 PATCH  /v1/projects/{project}/status
+GET    /v1/projects/{project}/movements
+POST   /v1/projects/{project}/move
+POST   /v1/projects/{project}/start-iteration
+POST   /v1/projects/{project}/complete
+POST   /v1/projects/{project}/cancel
 DELETE /v1/projects/{project}
 ```
 
 Permissoes:
 
-- `projects.view`: listagem e detalhe
+- `projects.view`: listagem, detalhe e historico
 - `projects.create`: cadastro
-- `projects.update`: atualizacao
+- `projects.update`: edicao cadastral
+- `projects.move`: movimentacao de etapa
+- `projects.start_iteration`: inicio de nova iteracao
+- `projects.complete`: conclusao funcional
+- `projects.cancel`: cancelamento funcional
 - `projects.inactivate`: alternancia `ATIVO`/`INATIVO`
 - `projects.delete`: exclusao logica
-
-Decisao tecnica: a reativacao usa a mesma permissao `projects.inactivate`, seguindo o padrao aplicado ao modulo de Clientes.
-
-## Listagem
-
-`GET /v1/projects` retorna colecao paginada e aceita parametros opcionais:
-
-- `search`: busca por nome do projeto, nome do cliente ou documento do cliente
-- `client_id`: filtra projetos de um cliente
-- `status`: aceita `ATIVO`, `INATIVO`, `CONCLUIDO` ou `CANCELADO`
-- `sort`: aceita `name`, `created_at` ou `updated_at`
-- `direction`: aceita `asc` ou `desc`
-- `per_page`: aceita `5`, `10`, `25` ou `50`; padrao `10`
-- `page`: pagina desejada
-
-Ordenacoes nao permitidas retornam ao padrao seguro por `name`.
 
 ## Regras
 
 Cadastro:
 
 - recebe `client_id`, `name` e `description`;
-- nao aceita `status_id`;
-- valida existencia do cliente;
-- define status inicial `PROJECT / ATIVO`;
-- grava auditoria `CREATE`.
+- nao aceita `status_id`, `current_process_stage_id` nem `iteration_number`;
+- define `PROJECT / ATIVO`;
+- define `iteration_number = 1`;
+- seleciona a primeira etapa ativa por `sort_order, id`;
+- registra movimento inicial e auditoria.
 
-Atualizacao:
+Movimentacao:
 
-- permite alterar cliente, nome e descricao;
-- nao altera status funcional;
-- rejeita `status_id`;
-- grava auditoria `UPDATE`.
+- destino deve existir e estar ativo;
+- destino deve ser diferente da etapa atual;
+- permite saltos e retornos;
+- atualizacao e historico sao transacionais;
+- auditoria `MOVE`.
 
-Status:
+Nova iteracao:
 
-- `PATCH /v1/projects/{project}/status` aceita somente `ATIVO` ou `INATIVO`;
-- resolve status por `PROJECT + slug`;
-- grava auditoria `UPDATE` com justificativa `Alteracao de status funcional`.
+- incrementa `iteration_number`;
+- retorna para a primeira etapa ativa;
+- registra historico com a nova iteracao;
+- se estava concluido, volta para `PROJECT / ATIVO`;
+- cancelado, inativo e removido logicamente nao iniciam nova iteracao.
 
-Exclusao:
+Conclusao e cancelamento:
 
-- utiliza soft delete em `deleted_at`;
-- registros removidos nao aparecem em consultas normais;
-- grava auditoria `DELETE`.
-
-## Resource
-
-`ProjectResource` retorna:
-
-- `id`
-- `name`
-- `description`
-- `status`
-- `client`
-- `created_at`
-- `updated_at`
-
-O cliente e retornado como objeto reduzido:
-
-```json
-{
-  "id": 1,
-  "company_name": "Cliente Exemplo"
-}
-```
+- alteram `status_id` para `CONCLUIDO` ou `CANCELADO`;
+- registram auditoria `COMPLETE` ou `CANCEL`;
+- nao removem historico.
 
 ## Frontend
 
-Arquivos criados:
+Arquivos principais:
 
 - `src/services/projectService.js`
 - `src/components/ProjectForm.vue`
@@ -206,58 +192,13 @@ Arquivos criados:
 - `src/views/projects/ProjectDetailView.vue`
 - `src/views/projects/ProjectEditView.vue`
 
-Arquivos alterados:
+A tela de detalhe exibe:
 
-- `src/router/index.js`
-- `src/layouts/AppLayout.vue`
-- `src/components/StatusBadge.vue`
-- `src/views/clients/ClientDetailView.vue`
-- `src/assets/main.css`
-
-Rotas frontend:
-
-```text
-/projects
-/projects/create
-/projects/:id
-/projects/:id/edit
-```
-
-Menu:
-
-- item `Projetos` exibido somente com `projects.view`.
-
-Telas:
-
-- listagem com busca, filtro por cliente, filtro por status, ordenacao, seletor de resultados por pagina e paginacao numerada;
-- cadastro;
-- edicao;
-- detalhes;
-- inativacao;
-- reativacao;
-- exclusao logica.
-
-Na tabela, o nome do projeto funciona como link para a tela de visualizacao quando o usuario possui `projects.view`. As acoes de linha ficam agrupadas em dropdown para reduzir a largura ocupada pela coluna de acoes.
-
-O formulario de projeto carrega clientes reais pela API e envia apenas `client_id`, `name` e `description`. O status nao fica exposto no cadastro/edicao.
-
-Datas exibidas no frontend sao formatadas no padrao `dd/mm/yyyy`.
-
-## Integracao com Clientes
-
-A tela de detalhe de cliente passou a exibir uma secao `Projetos do cliente` quando o usuario possui `projects.view`.
-
-Essa secao consome:
-
-```http
-GET /v1/projects?client_id={id}
-```
-
-Quando o usuario possui `projects.create`, a tela de cliente exibe acao para criar um novo projeto com o cliente pre-selecionado:
-
-```text
-/projects/create?client_id={id}
-```
+- etapa atual;
+- iteracao atual;
+- status;
+- acoes de mover etapa, iniciar nova iteracao, concluir, cancelar, inativar/reativar, editar e excluir conforme permissoes;
+- historico agrupado por iteracao.
 
 ## Testes
 
@@ -265,42 +206,15 @@ Backend:
 
 - `tests/Feature/ProjectManagementTest.php`
 
-Cobertura principal:
-
-- cadastro com status inicial `PROJECT / ATIVO`;
-- rejeicao de campos obrigatorios;
-- rejeicao de `status_id` externo;
-- autorizacao 401/403;
-- atualizacao sem alterar status;
-- inativacao e reativacao;
-- rejeicao de conclusao/cancelamento pelo endpoint funcional;
-- soft delete;
-- busca por projeto, cliente e documento;
-- filtro por cliente;
-- filtro por status;
-- paginacao e selecao de resultados por pagina;
-- auditoria `CREATE`, `UPDATE`, `DELETE`;
-- garantia de `projects.status_id` apontando para `PROJECT`.
+Cobertura inclui criacao com etapa/iteracao, ausencia de etapa ativa, movimentacoes livres, historico, nova iteracao, status, permissoes, soft delete e auditoria.
 
 Frontend:
 
-- validacao por build Vite;
-- rotas protegidas por `requiredPermission`;
-- consumo de endpoints reais por `projectService`.
+- `tests/unit/projectService.test.js`
+- `tests/unit/routerMeta.test.js`
 
-## Comandos de validacao
+## Fora do escopo desta refatoracao
 
-Backend:
-
-```bash
-php artisan migrate
-php artisan test --filter=ProjectManagementTest --do-not-cache-result
-php artisan test
-php artisan route:list --path=api
-```
-
-Frontend:
-
-```bash
-npm run build
-```
+- Tarefas;
+- Subtarefas;
+- Anexos.

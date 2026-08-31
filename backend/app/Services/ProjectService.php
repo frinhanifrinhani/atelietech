@@ -3,13 +3,17 @@
 namespace App\Services;
 
 use App\Models\Client;
+use App\Models\ProcessStage;
 use App\Models\Project;
+use App\Models\ProjectStageMovement;
 use App\Models\Status;
 use App\Models\User;
 use App\Repositories\ClientRepository;
 use App\Repositories\ProjectRepository;
+use App\Repositories\ProjectStageMovementRepository;
 use App\Repositories\StatusRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +21,7 @@ class ProjectService
 {
     public function __construct(
         private readonly ProjectRepository $projects,
+        private readonly ProjectStageMovementRepository $movements,
         private readonly ClientRepository $clients,
         private readonly StatusRepository $statuses,
         private readonly AuditLogService $auditLogs,
@@ -32,6 +37,12 @@ class ProjectService
         }
 
         return $this->projects->paginate($filters, $perPage);
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function kanban(array $filters = []): Collection
+    {
+        return $this->projects->kanban($filters);
     }
 
     public function show(int $id): Project
@@ -50,11 +61,27 @@ class ProjectService
         $status = $this->projectStatus(Status::PROJECT_ACTIVE);
 
         return DB::transaction(function () use ($data, $client, $status, $user): Project {
+            $stage = $this->initialStage();
+            $now = now();
+
             $project = $this->projects->create([
                 'client_id' => $client->id,
                 'status_id' => $status->id,
+                'current_process_stage_id' => $stage->id,
+                'iteration_number' => 1,
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
+            ]);
+
+            $movement = $this->movements->create([
+                'project_id' => $project->id,
+                'iteration_number' => $project->iteration_number,
+                'from_process_stage_id' => null,
+                'to_process_stage_id' => $stage->id,
+                'moved_by_user_id' => $user?->id,
+                'pending_tasks_count' => 0,
+                'pending_tasks_justification' => null,
+                'moved_at' => $now,
             ]);
 
             $this->auditLogs->record(
@@ -66,6 +93,16 @@ class ProjectService
                 newState: $this->auditState($project),
             );
 
+            $this->auditLogs->record(
+                user: $user,
+                operation: 'MOVE',
+                entityType: 'PROJECT',
+                entityId: $project->id,
+                previousState: null,
+                newState: ['movement' => $this->movementAuditState($movement)],
+                justification: 'Entrada inicial do projeto no processo',
+            );
+
             return $project;
         });
     }
@@ -73,14 +110,14 @@ class ProjectService
     /** @param array<string, mixed> $data */
     public function update(Project $project, array $data, ?User $user): Project
     {
-        unset($data['status_id']);
+        unset($data['status_id'], $data['current_process_stage_id'], $data['iteration_number']);
 
         if (array_key_exists('client_id', $data)) {
             $data['client_id'] = $this->activeClient((int) $data['client_id'])->id;
         }
 
         return DB::transaction(function () use ($project, $data, $user): Project {
-            $before = $this->auditState($project->load(['client', 'status']));
+            $before = $this->auditState($project->load(['client', 'status', 'currentProcessStage']));
             $updated = $this->projects->update($project, $data);
 
             $this->auditLogs->record(
@@ -101,7 +138,7 @@ class ProjectService
         $status = $this->projectStatus($statusSlug);
 
         return DB::transaction(function () use ($project, $status, $user): Project {
-            $before = $this->auditState($project->load(['client', 'status']));
+            $before = $this->auditState($project->load(['client', 'status', 'currentProcessStage']));
             $updated = $this->projects->update($project, ['status_id' => $status->id]);
 
             $this->auditLogs->record(
@@ -118,10 +155,130 @@ class ProjectService
         });
     }
 
+    public function moveStage(Project $project, int $toProcessStageId, ?string $justification, ?User $user): Project
+    {
+        return DB::transaction(function () use ($project, $toProcessStageId, $justification, $user): Project {
+            $project = Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
+            $project->load(['client', 'status', 'currentProcessStage']);
+
+            $toStage = $this->activeStage($toProcessStageId);
+
+            if ($project->current_process_stage_id === $toStage->id) {
+                throw ValidationException::withMessages([
+                    'to_process_stage_id' => ['A etapa de destino deve ser diferente da etapa atual.'],
+                ]);
+            }
+
+            $pendingTasksCount = $this->pendingTasksCount($project, $project->currentProcessStage);
+            if ($pendingTasksCount > 0 && $project->currentProcessStage?->require_completed_tasks) {
+                throw ValidationException::withMessages([
+                    'to_process_stage_id' => ['Existem tarefas pendentes nesta etapa.'],
+                ]);
+            }
+
+            if ($pendingTasksCount > 0 && trim((string) $justification) === '') {
+                throw ValidationException::withMessages([
+                    'justification' => ['Informe uma justificativa para mover com tarefas pendentes.'],
+                ]);
+            }
+
+            $before = $this->auditState($project);
+            $fromStageId = $project->current_process_stage_id;
+            $updated = $this->projects->update($project, ['current_process_stage_id' => $toStage->id]);
+            $movement = $this->movements->create([
+                'project_id' => $updated->id,
+                'iteration_number' => $updated->iteration_number,
+                'from_process_stage_id' => $fromStageId,
+                'to_process_stage_id' => $toStage->id,
+                'moved_by_user_id' => $user?->id,
+                'pending_tasks_count' => $pendingTasksCount,
+                'pending_tasks_justification' => $pendingTasksCount > 0 ? $justification : null,
+                'moved_at' => now(),
+            ]);
+
+            $this->auditLogs->record(
+                user: $user,
+                operation: 'MOVE',
+                entityType: 'PROJECT',
+                entityId: $updated->id,
+                previousState: $before,
+                newState: [
+                    'project' => $this->auditState($updated),
+                    'movement' => $this->movementAuditState($movement),
+                ],
+                justification: $justification,
+            );
+
+            return $updated;
+        });
+    }
+
+    public function startNewIteration(Project $project, ?User $user): Project
+    {
+        return DB::transaction(function () use ($project, $user): Project {
+            $project = Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
+            $project->load(['client', 'status', 'currentProcessStage']);
+
+            if (in_array($project->status?->slug, [Status::PROJECT_CANCELED, Status::PROJECT_INACTIVE], true)) {
+                throw ValidationException::withMessages([
+                    'project' => ['Projetos cancelados ou inativos nao podem iniciar nova iteracao.'],
+                ]);
+            }
+
+            $stage = $this->initialStage();
+            $activeStatus = $this->projectStatus(Status::PROJECT_ACTIVE);
+            $before = $this->auditState($project);
+            $nextIteration = $project->iteration_number + 1;
+            $fromStageId = $project->current_process_stage_id;
+
+            $updated = $this->projects->update($project, [
+                'status_id' => $activeStatus->id,
+                'current_process_stage_id' => $stage->id,
+                'iteration_number' => $nextIteration,
+            ]);
+
+            $movement = $this->movements->create([
+                'project_id' => $updated->id,
+                'iteration_number' => $updated->iteration_number,
+                'from_process_stage_id' => $fromStageId,
+                'to_process_stage_id' => $stage->id,
+                'moved_by_user_id' => $user?->id,
+                'pending_tasks_count' => 0,
+                'pending_tasks_justification' => null,
+                'moved_at' => now(),
+            ]);
+
+            $this->auditLogs->record(
+                user: $user,
+                operation: 'START_ITERATION',
+                entityType: 'PROJECT',
+                entityId: $updated->id,
+                previousState: $before,
+                newState: [
+                    'project' => $this->auditState($updated),
+                    'movement' => $this->movementAuditState($movement),
+                ],
+                justification: 'Inicio de nova iteracao do projeto',
+            );
+
+            return $updated;
+        });
+    }
+
+    public function complete(Project $project, ?string $notes, ?User $user): Project
+    {
+        return $this->setFunctionalStatus($project, Status::PROJECT_COMPLETED, 'COMPLETE', $notes, $user);
+    }
+
+    public function cancel(Project $project, ?string $notes, ?User $user): Project
+    {
+        return $this->setFunctionalStatus($project, Status::PROJECT_CANCELED, 'CANCEL', $notes, $user);
+    }
+
     public function delete(Project $project, ?User $user): void
     {
         DB::transaction(function () use ($project, $user): void {
-            $before = $this->auditState($project->load(['client', 'status']));
+            $before = $this->auditState($project->load(['client', 'status', 'currentProcessStage']));
             $deleted = $this->projects->softDelete($project);
 
             $this->auditLogs->record(
@@ -132,6 +289,35 @@ class ProjectService
                 previousState: $before,
                 newState: $this->auditState($deleted),
             );
+        });
+    }
+
+    public function movements(Project $project): Collection
+    {
+        return $this->movements->listForProject($project);
+    }
+
+    private function setFunctionalStatus(Project $project, string $statusSlug, string $operation, ?string $notes, ?User $user): Project
+    {
+        $status = $this->projectStatus($statusSlug);
+
+        return DB::transaction(function () use ($project, $status, $operation, $notes, $user): Project {
+            $project = Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
+            $project->load(['client', 'status', 'currentProcessStage']);
+            $before = $this->auditState($project);
+            $updated = $this->projects->update($project, ['status_id' => $status->id]);
+
+            $this->auditLogs->record(
+                user: $user,
+                operation: $operation,
+                entityType: 'PROJECT',
+                entityId: $updated->id,
+                previousState: $before,
+                newState: $this->auditState($updated),
+                justification: $notes,
+            );
+
+            return $updated;
         });
     }
 
@@ -146,6 +332,41 @@ class ProjectService
         }
 
         return $client;
+    }
+
+    private function initialStage(): ProcessStage
+    {
+        $stage = ProcessStage::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->first();
+
+        if (! $stage) {
+            throw ValidationException::withMessages([
+                'current_process_stage_id' => ['Nao existe etapa ativa para iniciar o projeto.'],
+            ]);
+        }
+
+        return $stage;
+    }
+
+    private function activeStage(int $stageId): ProcessStage
+    {
+        $stage = ProcessStage::query()->whereKey($stageId)->first();
+
+        if (! $stage || ! $stage->is_active) {
+            throw ValidationException::withMessages([
+                'to_process_stage_id' => ['A etapa de destino deve existir e estar ativa.'],
+            ]);
+        }
+
+        return $stage;
+    }
+
+    private function pendingTasksCount(Project $project, ?ProcessStage $stage): int
+    {
+        return 0;
     }
 
     private function projectStatus(string $slug): Status
@@ -163,6 +384,8 @@ class ProjectService
 
     private function auditState(Project $project): array
     {
+        $project->loadMissing(['client', 'status', 'currentProcessStage']);
+
         return [
             'id' => $project->id,
             'client' => $project->client ? [
@@ -175,11 +398,41 @@ class ProjectService
                 'slug' => $project->status->slug,
                 'name' => $project->status->name,
             ] : null,
+            'current_process_stage' => $project->currentProcessStage ? [
+                'id' => $project->currentProcessStage->id,
+                'name' => $project->currentProcessStage->name,
+            ] : null,
+            'iteration_number' => $project->iteration_number,
             'name' => $project->name,
             'description' => $project->description,
             'created_at' => $project->created_at?->toISOString(),
             'updated_at' => $project->updated_at?->toISOString(),
             'deleted_at' => $project->deleted_at?->toISOString(),
+        ];
+    }
+
+    private function movementAuditState(ProjectStageMovement $movement): array
+    {
+        $movement->loadMissing(['fromStage', 'toStage', 'movedBy']);
+
+        return [
+            'id' => $movement->id,
+            'iteration_number' => $movement->iteration_number,
+            'from_process_stage' => $movement->fromStage ? [
+                'id' => $movement->fromStage->id,
+                'name' => $movement->fromStage->name,
+            ] : null,
+            'to_process_stage' => [
+                'id' => $movement->toStage->id,
+                'name' => $movement->toStage->name,
+            ],
+            'moved_by' => $movement->movedBy ? [
+                'id' => $movement->movedBy->id,
+                'name' => $movement->movedBy->name,
+            ] : null,
+            'pending_tasks_count' => $movement->pending_tasks_count,
+            'pending_tasks_justification' => $movement->pending_tasks_justification,
+            'moved_at' => $movement->moved_at?->toISOString(),
         ];
     }
 }

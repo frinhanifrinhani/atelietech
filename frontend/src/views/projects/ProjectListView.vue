@@ -153,6 +153,7 @@ onMounted(() => {
 <template>
   <PageHeader title="Projetos" subtitle="Gerencie projetos vinculados aos clientes">
     <template #actions>
+      <RouterLink class="btn btn-outline-primary" to="/projects/kanban">Kanban</RouterLink>
       <RouterLink v-if="auth.hasPermission('projects.create')" class="btn btn-accent" to="/projects/create">
         Novo projeto
       </RouterLink>
