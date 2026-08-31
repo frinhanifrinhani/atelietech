@@ -695,10 +695,10 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             @dragstart="startTaskDrag(task, stage.id)"
             @dragend="clearTaskDrag"
           >
-            <button type="button" class="kanban-card-link text-start w-100 border-0 bg-transparent p-0" @click="openTaskDetail(task)">
-              <span class="kanban-card-meta">{{ task.task_code }}</span>
+            <button type="button" class="kanban-card-link kanban-card-button" @click="openTaskDetail(task)">
               <span class="kanban-card-title">{{ task.title }}</span>
               <span class="kanban-card-client">{{ task.responsible?.name || 'Sem responsavel' }}</span>
+              <span class="kanban-card-meta">{{ task.task_code }}</span>
               <StatusBadge :active="task.status?.slug !== 'CANCELADA'" :label="task.status?.name || task.status?.slug" />
             </button>
             <span v-if="isMovingTask(task.id)" class="kanban-card-loading">Movendo...</span>
