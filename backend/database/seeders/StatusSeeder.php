@@ -19,11 +19,6 @@ class StatusSeeder extends Seeder
             'CANCELADO' => 'Cancelado',
             'INATIVO' => 'Inativo',
         ],
-        'CYCLE' => [
-            'EM_ANDAMENTO' => 'Em andamento',
-            'CONCLUIDO' => 'Concluido',
-            'CANCELADO' => 'Cancelado',
-        ],
         'TASK' => [
             'ABERTA' => 'Aberta',
             'EM_ANDAMENTO' => 'Em andamento',
@@ -40,6 +35,8 @@ class StatusSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function (): void {
+            Status::query()->where('entity_type', 'CYCLE')->delete();
+
             foreach (self::STATUSES as $entityType => $statuses) {
                 foreach ($statuses as $slug => $name) {
                     Status::query()->updateOrCreate(

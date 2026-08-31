@@ -54,8 +54,8 @@ class PermissionMatrixTest extends TestCase
                 'projects.delete',
             ],
             'scrum-master' => [
-                'cycles.view',
-                'cycles.move',
+                'projects.view',
+                'projects.move',
             ],
             'desenvolvedor' => [
                 'tasks.view',

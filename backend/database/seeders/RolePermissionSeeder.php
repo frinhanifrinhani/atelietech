@@ -30,14 +30,12 @@ class RolePermissionSeeder extends Seeder
         'projects.view',
         'projects.create',
         'projects.update',
+        'projects.move',
+        'projects.start_iteration',
+        'projects.complete',
+        'projects.cancel',
         'projects.inactivate',
         'projects.delete',
-        'cycles.view',
-        'cycles.create',
-        'cycles.move',
-        'cycles.complete',
-        'cycles.cancel',
-        'cycles.delete',
         'process_stages.view',
         'process_stages.create',
         'process_stages.update',
@@ -82,8 +80,8 @@ class RolePermissionSeeder extends Seeder
             'projects.delete',
         ],
         'scrum-master' => [
-            'cycles.view',
-            'cycles.move',
+            'projects.view',
+            'projects.move',
         ],
         'desenvolvedor' => [
             'tasks.view',
@@ -115,6 +113,11 @@ class RolePermissionSeeder extends Seeder
                     ),
                 ],
             );
+
+            Permission::query()->where('slug', 'like', 'cycles.%')->each(function (Permission $permission): void {
+                DB::table('role_permissions')->where('permission_id', $permission->id)->delete();
+                $permission->delete();
+            });
 
             $roles['administrador-geral']->permissions()->sync($permissions->pluck('id')->all());
 

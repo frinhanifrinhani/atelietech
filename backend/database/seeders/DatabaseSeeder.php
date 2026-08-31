@@ -17,6 +17,8 @@ class DatabaseSeeder extends Seeder
         $this->call([
             RolePermissionSeeder::class,
             StatusSeeder::class,
+            ProcessStageSeeder::class,
+            TaskWorkflowStageSeeder::class,
             InitialAdminSeeder::class,
         ]);
     }
