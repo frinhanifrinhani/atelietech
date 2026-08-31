@@ -294,6 +294,8 @@ A listagem de clientes aceita os parametros `search`, `status`, `sort`, `directi
 
 Na tabela, o nome do cliente funciona como link para a tela de visualizacao quando o usuario possui `clients.view`. As acoes de linha foram agrupadas em dropdown para reduzir a largura ocupada pela coluna de acoes e manter a listagem mais legivel.
 
+Datas exibidas no frontend sao formatadas no padrao `dd/mm/yyyy`.
+
 Mascaras:
 
 - CPF: `000.000.000-00`

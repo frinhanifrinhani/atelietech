@@ -157,6 +157,8 @@ A listagem de usuarios possui barra operacional no mesmo padrao de Clientes:
 - nome do usuario como link para a tela de visualizacao quando houver `users.view`;
 - acoes agrupadas em dropdown por linha para reduzir ocupacao horizontal da tabela.
 
+Datas exibidas no frontend sao formatadas no padrao `dd/mm/yyyy`.
+
 O layout administrativo utiliza a logo azul do Atelie Tech em `frontend/src/assets/logo.svg`. Na sidebar, o conjunto logo + nome e link para `/dashboard`, com o subtitulo `Workspace` abaixo da marca.
 
 ## Componentes
