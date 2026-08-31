@@ -462,7 +462,7 @@ Cancelamento e estado funcional. Exclusao e soft delete por `deleted_at`.
 
 ## 15. Tarefas
 
-Tarefas ainda nao sao implementadas nesta refatoracao, mas sua modelagem futura deve usar:
+Tarefas usam:
 
 ```text
 project_id
@@ -470,7 +470,7 @@ process_stage_id
 iteration_number
 ```
 
-Uma nova tarefa so podera ser criada para:
+Uma nova tarefa so pode ser criada para:
 
 ```text
 tasks.project_id = projeto atual
@@ -541,7 +541,7 @@ COMPLETE
 CANCEL
 ```
 
-Tarefas e subtarefas seguem a modelagem futura ja definida para workflow, atribuicoes, conclusao, cancelamento e reabertura.
+Tarefas seguem a modelagem atual definida para workflow, atribuicoes, conclusao, cancelamento e reabertura. Subtarefas permanecem em modulo posterior.
 
 Historicos de etapas referenciam IDs. Nao utilizar snapshots de nome ou ordem no MVP.
 
@@ -583,15 +583,15 @@ Nova iteracao incrementa o contador, retorna para a primeira etapa ativa, regist
 
 ## RN09 - Tarefas
 
-Toda tarefa futura pertence a um projeto, a uma etapa de origem e a uma iteracao.
+Toda tarefa pertence a um projeto, a uma etapa de origem e a uma iteracao.
 
 ## RN10 - Criacao de tarefas
 
-Nova tarefa futura somente podera ser criada na etapa atual e iteracao atual do projeto.
+Nova tarefa somente podera ser criada na etapa atual e iteracao atual do projeto.
 
 ## RN11 - Fluxo das tarefas
 
-Toda tarefa futura possui raia atual dentro do fluxo configuravel de tarefas.
+Toda tarefa possui raia atual dentro do fluxo configuravel de tarefas.
 
 ## RN12 - Raias das tarefas
 
@@ -599,7 +599,7 @@ Raias das tarefas serao configuraveis pelo sistema.
 
 ## RN13 - Movimentacao da tarefa
 
-Toda movimentacao entre raias devera gerar historico.
+Toda movimentacao entre raias gera auditoria.
 
 ## RN14 - Responsaveis e colaboradores
 
@@ -691,7 +691,26 @@ Modulo 05 - Kanban do Processo:
 - colunas por etapas;
 - movimentacao reutilizando ProjectService.
 
-Modulos posteriores: configuracao de fluxo de tarefas, tarefas, Kanban de tarefas, subtarefas, anexos e auditoria ampliada.
+Modulo 06 - Configuracao do Fluxo das Tarefas:
+
+- cadastro de raias;
+- edicao;
+- reordenacao;
+- ativacao/inativacao;
+- raia inicial;
+- raias finais.
+
+Modulo 07 - Tarefas:
+
+- cadastro;
+- edicao;
+- movimentacao no fluxo;
+- responsavel;
+- colaboradores;
+- Kanban contextual ao Projeto;
+- RN22 real.
+
+Modulos posteriores: subtarefas, anexos e auditoria ampliada.
 
 ---
 

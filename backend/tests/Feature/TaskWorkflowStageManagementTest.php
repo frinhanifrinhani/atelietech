@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Status;
 use App\Models\TaskWorkflowStage;
+use App\Models\Task;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\StatusSeeder;
@@ -379,6 +380,49 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this->assertSame(1, AuditLog::query()->where('entity_type', 'TASK_WORKFLOW_STAGE')->where('operation', 'INACTIVATE')->count());
         $this->assertSame(1, AuditLog::query()->where('entity_type', 'TASK_WORKFLOW_STAGE')->where('operation', 'ACTIVATE')->count());
+    }
+
+    public function test_task_workflow_stage_inactivation_is_blocked_when_non_final_tasks_are_positioned_there(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $stage = TaskWorkflowStage::query()->where('name', 'Desenvolvimento')->firstOrFail();
+        $project = \App\Models\Project::query()->create([
+            'client_id' => \App\Models\Client::query()->create([
+                'status_id' => Status::query()->where('entity_type', Status::CLIENT)->where('slug', Status::CLIENT_ACTIVE)->value('id'),
+                'company_name' => fake()->unique()->company(),
+                'document_type' => 'CPF',
+                'document_number' => (string) fake()->unique()->numerify('###########'),
+                'email' => fake()->unique()->safeEmail(),
+                'registered_at' => now(),
+            ])->id,
+            'status_id' => Status::query()->where('entity_type', Status::PROJECT)->where('slug', Status::PROJECT_ACTIVE)->value('id'),
+            'current_process_stage_id' => \App\Models\ProcessStage::query()->create(['name' => 'Etapa Teste', 'sort_order' => 99])->id,
+            'iteration_number' => 1,
+            'name' => 'Projeto com tarefa',
+        ]);
+
+        $task = Task::query()->create([
+            'task_code' => 'TASK-123456',
+            'project_id' => $project->id,
+            'process_stage_id' => $project->current_process_stage_id,
+            'iteration_number' => 1,
+            'current_workflow_stage_id' => $stage->id,
+            'status_id' => Status::query()->where('entity_type', Status::TASK)->where('slug', Status::TASK_IN_PROGRESS)->value('id'),
+            'title' => 'Tarefa na raia',
+            'opened_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('is_active');
+
+        $task->delete();
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
+            ->assertOk()
+            ->assertJsonPath('data.is_active', false);
     }
 
     public function test_each_task_workflow_stage_permission_is_enforced_by_route(): void

@@ -12,9 +12,9 @@ Fonte funcional e tecnica analisada:
 
 ## Objetivo
 
-Implementar a configuracao administrativa das raias internas do fluxo operacional das futuras tarefas.
+Implementar a configuracao administrativa das raias internas do fluxo operacional das tarefas.
 
-Este modulo nao implementa Tarefas, Subtarefas, Anexos ou Kanban de Tarefas. Ele prepara somente a fonte configuravel usada posteriormente pelas tarefas.
+Este modulo nao implementa Subtarefas ou Anexos. A partir do Modulo 07, as Tarefas utilizam esta configuracao como fonte de verdade do fluxo.
 
 ## Diferenca para etapas do processo
 
@@ -191,7 +191,7 @@ Regras:
 - raia inicial ativa nao pode ser inativada;
 - ao inativar, a raia nao permanece com `is_initial = true`.
 
-Quando Tarefas existirem, sera adicionada a validacao para impedir inativar raia usada por tarefa nao finalizada. Este modulo nao cria tabela ou consulta fake para isso.
+Com Tarefas implementadas, nao e permitido inativar raia nao final quando houver tarefa nao removida atualmente posicionada nela. O sistema nao move tarefas automaticamente para outra raia.
 
 ## Backend
 
@@ -289,9 +289,9 @@ Eventos:
 TASK_WORKFLOW_STAGE
 ```
 
-## Integracao futura com Tarefas
+## Integracao com Tarefas
 
-No Modulo 07, uma nova Tarefa devera nascer na raia ativa inicial:
+No Modulo 07, uma nova Tarefa nasce na raia ativa inicial:
 
 ```text
 TaskWorkflowStage::initial()
@@ -335,7 +335,7 @@ A RN22 deve considerar uma tarefa pendente quando a raia atual possuir:
 task_workflow_stages.is_final = false
 ```
 
-Consulta conceitual futura:
+Consulta conceitual:
 
 ```text
 tasks.project_id = projeto atual
@@ -392,12 +392,6 @@ Cobertura principal:
 
 Nao foram implementados:
 
-- `tasks`;
-- `TaskController`;
-- `TaskService`;
-- `TaskRepository`;
-- `TaskResource`;
-- Kanban de Tarefas;
 - Subtarefas;
 - Anexos.
 

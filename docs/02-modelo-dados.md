@@ -39,7 +39,7 @@ Cliente -> Projeto -> iteration_number -> current_process_stage -> Tarefas
 
 ## 2. Estrategia de IDs
 
-Usar chaves primarias tecnicas `id()`/`bigIncrements`. Tarefas futuras tambem possuem identificador publico unico e imutavel `tasks.task_code` no formato `TASK-000001`.
+Usar chaves primarias tecnicas `id()`/`bigIncrements`. Tarefas possuem identificador publico unico e imutavel `tasks.task_code` no formato `TASK-000001`.
 
 ---
 
@@ -329,7 +329,7 @@ Multiplas raias finais sao permitidas. A raia inicial nao deve ser final.
 
 ## 3.13 `tasks`
 
-Tarefas futuras criadas em uma etapa de um projeto e em uma iteracao.
+Tarefas criadas em uma etapa de um projeto e em uma iteracao.
 
 | Campo | Tipo PostgreSQL | Obrigatorio | Observacoes |
 | --- | --- | --- | --- |
@@ -338,7 +338,7 @@ Tarefas futuras criadas em uma etapa de um projeto e em uma iteracao.
 | `project_id` | `bigint` | sim | FK `projects(id)` |
 | `process_stage_id` | `bigint` | sim | FK `process_stages(id)`; etapa de origem |
 | `iteration_number` | `integer` | sim | iteracao de origem |
-| `current_workflow_stage_id` | `bigint` | sim | FK da raia atual |
+| `current_workflow_stage_id` | `bigint` | sim | FK `task_workflow_stages(id)`; raia atual |
 | `status_id` | `bigint` | sim | FK `statuses(id)`; deve ser TASK |
 | `responsible_user_id` | `bigint` | nao | FK `users(id)` |
 | `title` | `varchar(200)` | sim | titulo |
@@ -350,22 +350,25 @@ Tarefas futuras criadas em uma etapa de um projeto e em uma iteracao.
 | `created_by_user_id` | `bigint` | nao | FK `users(id)` |
 | `deleted_at` | `timestamp with time zone` | nao | soft delete |
 
-Validacoes futuras:
+Validacoes:
 
 - `project_id` deve ser o projeto atual;
 - `process_stage_id` deve ser igual a `projects.current_process_stage_id` na criacao;
 - `iteration_number` deve ser igual a `projects.iteration_number` na criacao;
 - nao permitir criacao retroativa.
 
-Indices futuros:
+Indices:
 
 - `tasks(project_id)`;
 - `tasks(project_id, process_stage_id, iteration_number)`;
-- demais indices de workflow, status, responsavel e datas.
+- `tasks(project_id, iteration_number, process_stage_id, current_workflow_stage_id)`;
+- demais indices de workflow, status, responsavel, datas e soft delete.
+
+`task_collaborators` possui `unique(task_id, user_id)` e guarda `added_by_user_id` e `added_at`.
 
 ## 3.14 Demais tabelas futuras
 
-`task_collaborators`, `subtasks`, `subtask_collaborators`, `task_attachments` e `task_workflow_movements` seguem o desenho de responsavel principal opcional, colaboradores N:N, anexos por Laravel Filesystem e historico de workflow.
+`subtasks`, `subtask_collaborators`, `task_attachments` e `task_workflow_movements` permanecem para modulos posteriores. O Modulo 07 implementa `tasks` e `task_collaborators`.
 
 ## 3.15 `audit_logs`
 
@@ -377,7 +380,7 @@ Clientes: `CREATE`, `UPDATE`, `DELETE`.
 
 Projetos: `CREATE`, `UPDATE`, `DELETE`, `MOVE`, `START_ITERATION`, `COMPLETE`, `CANCEL`.
 
-Tarefas e subtarefas futuras: workflow, conclusao, cancelamento, reabertura e atribuicoes.
+Tarefas: workflow, conclusao, cancelamento, reabertura e atribuicoes. Subtarefas permanecem futuras.
 
 ---
 
@@ -451,11 +454,12 @@ users
 9. Etapas e raias nao possuem unicidade obrigatoria em `sort_order`.
 10. Reordenacao e transacional via Service.
 11. Etapa ativa em uso por Projeto `PROJECT / ATIVO` nao pode ser inativada.
-12. Raias finais de tarefas exigem `final_status_id` terminal de `TASK`.
-13. Deve existir somente uma raia ativa inicial de tarefas.
-14. A raia inicial de tarefas nao pode ser tambem final.
-15. Tarefa futura so pode ser criada na etapa atual e iteracao atual do projeto.
-16. Historicos de etapa referenciam IDs, sem snapshots no MVP.
+12. Tarefas sao criadas automaticamente na etapa atual, iteracao atual e raia inicial ativa.
+13. Raias finais de tarefas exigem `final_status_id` terminal de `TASK`.
+14. Deve existir somente uma raia ativa inicial de tarefas.
+15. A raia inicial de tarefas nao pode ser tambem final.
+16. Tarefa so pode ser criada na etapa atual e iteracao atual do projeto.
+17. Historicos de etapa referenciam IDs, sem snapshots no MVP.
 
 ---
 

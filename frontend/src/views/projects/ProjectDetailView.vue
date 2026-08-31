@@ -6,6 +6,7 @@ import ErrorAlert from '@/components/ErrorAlert.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import TaskForm from '@/components/TaskForm.vue'
 import { extractErrorMessage } from '@/services/api'
 import { listProcessStages } from '@/services/processStageService'
 import {
@@ -18,6 +19,18 @@ import {
   startProjectIteration,
   updateProjectStatus,
 } from '@/services/projectService'
+import {
+  addTaskCollaborator,
+  assignTaskResponsible,
+  createTask,
+  deleteTask,
+  listProjectTaskKanban,
+  moveTask,
+  removeTaskCollaborator,
+  removeTaskResponsible,
+  updateTask,
+} from '@/services/taskService'
+import { listUsers } from '@/services/userService'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/dateUtils'
 
@@ -36,6 +49,26 @@ const movementMessage = ref('')
 const success = ref('')
 const confirmAction = ref(null)
 const showMoveForm = ref(false)
+const taskStages = ref([])
+const users = ref([])
+const loadingTasks = ref(false)
+const taskMessage = ref('')
+const taskSuccess = ref('')
+const showTaskForm = ref(false)
+const editingTask = ref(null)
+const selectedTask = ref(null)
+const taskViewMode = ref('kanban')
+const draggedTask = ref(null)
+const draggedFromWorkflowStageId = ref(null)
+const movingTaskIds = ref(new Set())
+const savingTask = ref(false)
+const taskErrors = ref({})
+const taskFormMessage = ref('')
+const confirmTask = ref(null)
+const assignmentForm = reactive({
+  responsible_user_id: '',
+  collaborator_user_id: '',
+})
 
 const moveForm = reactive({
   to_process_stage_id: '',
@@ -45,6 +78,9 @@ const moveForm = reactive({
 const isActive = computed(() => project.value?.status?.slug === 'ATIVO')
 const canToggleStatus = computed(() => ['ATIVO', 'INATIVO'].includes(project.value?.status?.slug))
 const statusLabel = computed(() => project.value?.status?.name || project.value?.status?.slug || 'Nao informado')
+const taskFormMode = computed(() => (editingTask.value ? 'edit' : 'create'))
+const canMoveTasks = computed(() => auth.hasPermission('tasks.move'))
+const allTasks = computed(() => taskStages.value.flatMap((stage) => stage.tasks || []))
 const groupedMovements = computed(() => {
   const groups = new Map()
 
@@ -106,6 +142,37 @@ async function loadMovements() {
     movementMessage.value = extractErrorMessage(error, 'Nao foi possivel carregar o historico de etapas.')
   } finally {
     loadingMovements.value = false
+  }
+}
+
+async function loadUsers() {
+  if (!auth.hasPermission('tasks.create') && !auth.hasPermission('tasks.assign')) {
+    return
+  }
+
+  try {
+    const response = await listUsers({ per_page: 50, status: 'active', sort: 'name', direction: 'asc' })
+    users.value = response.data || []
+  } catch {
+    users.value = []
+  }
+}
+
+async function loadTasks() {
+  if (!project.value || !auth.hasPermission('tasks.view')) {
+    return
+  }
+
+  loadingTasks.value = true
+  taskMessage.value = ''
+
+  try {
+    const response = await listProjectTaskKanban(project.value.id)
+    taskStages.value = (response.stages || []).map((stage) => ({ ...stage, tasks: stage.tasks || [] }))
+  } catch (error) {
+    taskMessage.value = extractErrorMessage(error, 'Nao foi possivel carregar tarefas.')
+  } finally {
+    loadingTasks.value = false
   }
 }
 
@@ -180,6 +247,185 @@ async function confirm() {
   }
 }
 
+function openCreateTaskForm() {
+  editingTask.value = null
+  taskErrors.value = {}
+  taskFormMessage.value = ''
+  showTaskForm.value = true
+}
+
+function openEditTaskForm(task) {
+  editingTask.value = task
+  taskErrors.value = {}
+  taskFormMessage.value = ''
+  showTaskForm.value = true
+}
+
+function closeTaskForm() {
+  editingTask.value = null
+  taskErrors.value = {}
+  taskFormMessage.value = ''
+  showTaskForm.value = false
+}
+
+async function submitTask(payload) {
+  if (!project.value) return
+
+  savingTask.value = true
+  taskErrors.value = {}
+  taskFormMessage.value = ''
+  taskSuccess.value = ''
+
+  try {
+    if (editingTask.value) {
+      await updateTask(editingTask.value.id, payload)
+      taskSuccess.value = 'Tarefa atualizada com sucesso.'
+    } else {
+      await createTask({ ...payload, project_id: project.value.id })
+      taskSuccess.value = 'Tarefa cadastrada com sucesso.'
+    }
+    closeTaskForm()
+    await loadTasks()
+  } catch (error) {
+    taskErrors.value = error.response?.data?.errors || {}
+    taskFormMessage.value = Object.keys(taskErrors.value).length ? '' : extractErrorMessage(error)
+  } finally {
+    savingTask.value = false
+  }
+}
+
+function isMovingTask(taskId) {
+  return movingTaskIds.value.has(taskId)
+}
+
+function setMovingTask(taskId, active) {
+  const next = new Set(movingTaskIds.value)
+  if (active) next.add(taskId)
+  else next.delete(taskId)
+  movingTaskIds.value = next
+}
+
+function canDragTask(task) {
+  return canMoveTasks.value && !isMovingTask(task.id)
+}
+
+function startTaskDrag(task, workflowStageId) {
+  if (!canDragTask(task)) return
+  draggedTask.value = task
+  draggedFromWorkflowStageId.value = workflowStageId
+}
+
+function clearTaskDrag() {
+  draggedTask.value = null
+  draggedFromWorkflowStageId.value = null
+}
+
+function snapshotTaskStages() {
+  return taskStages.value.map((stage) => ({ ...stage, tasks: stage.tasks.map((task) => ({ ...task })) }))
+}
+
+function restoreTaskStages(snapshot) {
+  taskStages.value = snapshot.map((stage) => ({ ...stage, tasks: stage.tasks || [] }))
+}
+
+function findTaskPosition(taskId) {
+  for (const stage of taskStages.value) {
+    const index = stage.tasks.findIndex((task) => task.id === taskId)
+    if (index >= 0) return { stage, index }
+  }
+  return null
+}
+
+function moveTaskLocally(task, toWorkflowStageId) {
+  const position = findTaskPosition(task.id)
+  const destination = taskStages.value.find((stage) => stage.id === toWorkflowStageId)
+  if (!position || !destination) return
+
+  const [removed] = position.stage.tasks.splice(position.index, 1)
+  destination.tasks.push({
+    ...removed,
+    workflow_stage: {
+      id: destination.id,
+      name: destination.name,
+      sort_order: destination.sort_order,
+      is_initial: destination.is_initial,
+      is_final: destination.is_final,
+    },
+  })
+}
+
+function replaceTask(updatedTask) {
+  const position = findTaskPosition(updatedTask.id)
+  if (position) position.stage.tasks.splice(position.index, 1, updatedTask)
+}
+
+async function completeTaskDrop(toWorkflowStageId) {
+  const task = draggedTask.value
+  const fromWorkflowStageId = draggedFromWorkflowStageId.value
+  clearTaskDrag()
+
+  if (!task || fromWorkflowStageId === toWorkflowStageId || !canDragTask(task)) return
+
+  const snapshot = snapshotTaskStages()
+  taskMessage.value = ''
+  taskSuccess.value = ''
+  setMovingTask(task.id, true)
+  moveTaskLocally(task, toWorkflowStageId)
+
+  try {
+    const updated = await moveTask(task.id, toWorkflowStageId)
+    replaceTask(updated)
+    taskSuccess.value = 'Tarefa movimentada com sucesso.'
+  } catch (error) {
+    restoreTaskStages(snapshot)
+    taskMessage.value = extractErrorMessage(error, 'Nao foi possivel mover a tarefa.')
+  } finally {
+    setMovingTask(task.id, false)
+  }
+}
+
+async function saveResponsible() {
+  if (!selectedTask.value) return
+
+  const taskId = selectedTask.value.id
+  const updated = assignmentForm.responsible_user_id
+    ? await assignTaskResponsible(taskId, Number(assignmentForm.responsible_user_id))
+    : await removeTaskResponsible(taskId)
+  selectedTask.value = updated
+  await loadTasks()
+}
+
+async function addCollaboratorToSelectedTask() {
+  if (!selectedTask.value || !assignmentForm.collaborator_user_id) return
+
+  selectedTask.value = await addTaskCollaborator(selectedTask.value.id, Number(assignmentForm.collaborator_user_id))
+  assignmentForm.collaborator_user_id = ''
+  await loadTasks()
+}
+
+async function removeCollaboratorFromSelectedTask(userId) {
+  if (!selectedTask.value) return
+
+  selectedTask.value = await removeTaskCollaborator(selectedTask.value.id, userId)
+  await loadTasks()
+}
+
+function openTaskDetail(task) {
+  selectedTask.value = task
+  assignmentForm.responsible_user_id = task.responsible?.id || ''
+  assignmentForm.collaborator_user_id = ''
+}
+
+async function confirmDeleteTask() {
+  if (!confirmTask.value) return
+
+  await deleteTask(confirmTask.value.id)
+  taskSuccess.value = 'Tarefa excluida com sucesso.'
+  confirmTask.value = null
+  selectedTask.value = null
+  await loadTasks()
+}
+
 function openMoveForm() {
   moveForm.to_process_stage_id = ''
   moveForm.justification = ''
@@ -225,8 +471,10 @@ onMounted(async () => {
   }
 
   await loadProject()
-  await Promise.all([loadStages(), loadMovements()])
+  await Promise.all([loadStages(), loadMovements(), loadUsers(), loadTasks()])
 })
+
+defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDetail, submitTask })
 </script>
 
 <template>
@@ -388,6 +636,167 @@ onMounted(async () => {
     </form>
   </section>
 
+  <section v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
+    <div class="table-panel-header">
+      <div>
+        <div class="fw-semibold">Tarefas</div>
+        <div class="small text-muted-strong">
+          Projeto: {{ project.name }} | Iteracao {{ project.iteration_number }} | Etapa: {{ project.current_process_stage?.name || 'Nao informado' }}
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <span v-if="!canMoveTasks" class="small text-muted-strong align-self-center">Somente leitura</span>
+        <div class="btn-group" role="group" aria-label="Modo de visualizacao das tarefas">
+          <button type="button" class="btn btn-sm" :class="taskViewMode === 'kanban' ? 'btn-primary' : 'btn-outline-primary'" @click="taskViewMode = 'kanban'">Kanban</button>
+          <button type="button" class="btn btn-sm" :class="taskViewMode === 'list' ? 'btn-primary' : 'btn-outline-primary'" @click="taskViewMode = 'list'">Lista</button>
+        </div>
+        <button v-if="auth.hasPermission('tasks.create')" type="button" class="btn btn-accent btn-sm" @click="openCreateTaskForm">Nova Tarefa</button>
+      </div>
+    </div>
+
+    <ErrorAlert :message="taskMessage" />
+    <div v-if="taskSuccess" class="alert alert-success mx-3 mt-3">{{ taskSuccess }}</div>
+
+    <TaskForm
+      v-if="showTaskForm"
+      class="m-3"
+      :mode="taskFormMode"
+      :initial-value="editingTask || {}"
+      :users="users"
+      :loading="savingTask"
+      :errors="taskErrors"
+      :message="taskFormMessage"
+      @submit="submitTask"
+      @cancel="closeTaskForm"
+    />
+
+    <div v-if="loadingTasks" class="p-4"><LoadingSpinner label="Carregando tarefas" /></div>
+    <div v-else-if="!taskStages.length" class="kanban-empty-state">Nenhuma raia ativa configurada para tarefas.</div>
+    <div v-else-if="!allTasks.length" class="kanban-empty-state">
+      <div class="fw-semibold mb-1">Nenhuma tarefa cadastrada nesta etapa.</div>
+      <button v-if="auth.hasPermission('tasks.create')" type="button" class="btn btn-accent mt-2" @click="openCreateTaskForm">Nova Tarefa</button>
+    </div>
+
+    <div v-else-if="taskViewMode === 'kanban'" class="kanban-board task-kanban-board" data-test="task-kanban-board">
+      <section v-for="stage in taskStages" :key="stage.id" class="kanban-column" data-test="task-kanban-column" @dragover.prevent @drop.prevent="completeTaskDrop(stage.id)">
+        <header class="kanban-column-header">
+          <h2>{{ stage.name }}</h2>
+          <span>{{ stage.tasks.length }}</span>
+        </header>
+        <div class="kanban-card-list">
+          <div v-if="stage.tasks.length === 0" class="kanban-column-empty">Nenhuma tarefa nesta raia</div>
+          <article
+            v-for="task in stage.tasks"
+            :key="task.id"
+            class="kanban-card"
+            :class="{ 'kanban-card--moving': isMovingTask(task.id), 'kanban-card--readonly': !canDragTask(task) }"
+            :draggable="canDragTask(task)"
+            data-test="task-kanban-card"
+            @dragstart="startTaskDrag(task, stage.id)"
+            @dragend="clearTaskDrag"
+          >
+            <button type="button" class="kanban-card-link text-start w-100 border-0 bg-transparent p-0" @click="openTaskDetail(task)">
+              <span class="kanban-card-meta">{{ task.task_code }}</span>
+              <span class="kanban-card-title">{{ task.title }}</span>
+              <span class="kanban-card-client">{{ task.responsible?.name || 'Sem responsavel' }}</span>
+              <StatusBadge :active="task.status?.slug !== 'CANCELADA'" :label="task.status?.name || task.status?.slug" />
+            </button>
+            <span v-if="isMovingTask(task.id)" class="kanban-card-loading">Movendo...</span>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <div v-else-if="allTasks.length" class="client-list-wrap">
+      <table class="table client-table task-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Tarefa</th>
+            <th>Raia</th>
+            <th>Status</th>
+            <th>Responsavel</th>
+            <th class="text-end">Acoes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="task in allTasks" :key="task.id">
+            <td data-label="Tarefa">
+              <button type="button" class="table-primary-link border-0 bg-transparent p-0" @click="openTaskDetail(task)">{{ task.task_code }} - {{ task.title }}</button>
+            </td>
+            <td data-label="Raia">{{ task.workflow_stage?.name || '-' }}</td>
+            <td data-label="Status">{{ task.status?.name || '-' }}</td>
+            <td data-label="Responsavel">{{ task.responsible?.name || 'Sem responsavel' }}</td>
+            <td data-label="Acoes" class="text-end">
+              <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-sm btn-outline-primary me-2" @click="openEditTaskForm(task)">Editar</button>
+              <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmTask = task">Excluir</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section v-if="selectedTask" class="panel entity-detail mt-3">
+    <div class="entity-summary">
+      <div>
+        <div class="text-muted-strong small mb-1">{{ selectedTask.task_code }}</div>
+        <h2 class="fs-5 mb-2">{{ selectedTask.title }}</h2>
+        <div class="d-flex flex-wrap gap-2">
+          <StatusBadge :active="selectedTask.status?.slug !== 'CANCELADA'" :label="selectedTask.status?.name || selectedTask.status?.slug" />
+          <span>{{ selectedTask.workflow_stage?.name || 'Raia nao informada' }}</span>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-outline-primary btn-sm" @click="openEditTaskForm(selectedTask)">Editar</button>
+        <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
+      </div>
+    </div>
+    <div class="detail-grid">
+      <div class="detail-item"><div class="text-muted-strong small mb-1">Projeto</div><div>{{ selectedTask.project?.name || project.name }}</div></div>
+      <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedTask.iteration_number }}</div></div>
+      <div class="detail-item"><div class="text-muted-strong small mb-1">Etapa</div><div>{{ selectedTask.process_stage?.name || '-' }}</div></div>
+      <div class="detail-item"><div class="text-muted-strong small mb-1">Responsavel</div><div>{{ selectedTask.responsible?.name || 'Sem responsavel' }}</div></div>
+      <div class="detail-item"><div class="text-muted-strong small mb-1">Abertura</div><div>{{ formatDate(selectedTask.opened_at, '-') }}</div></div>
+      <div class="detail-item"><div class="text-muted-strong small mb-1">Inicio</div><div>{{ formatDate(selectedTask.started_at, '-') }}</div></div>
+      <div class="detail-item"><div class="text-muted-strong small mb-1">Conclusao</div><div>{{ formatDate(selectedTask.completed_at, '-') }}</div></div>
+      <div class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedTask.description || 'Nao informado' }}</div></div>
+      <div class="detail-item detail-item--wide">
+        <div class="text-muted-strong small mb-1">Colaboradores</div>
+        <div class="d-flex flex-wrap gap-2">
+          <span v-if="!selectedTask.collaborators?.length">Nenhum colaborador</span>
+          <span v-for="user in selectedTask.collaborators" :key="user.id" class="rule-badge">
+            {{ user.name }}
+            <button v-if="auth.hasPermission('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSelectedTask(user.id)">Remover</button>
+          </span>
+        </div>
+      </div>
+      <div v-if="auth.hasPermission('tasks.assign')" class="detail-item detail-item--wide">
+        <div class="row g-2">
+          <div class="col-12 col-md-5">
+            <label for="task_detail_responsible" class="form-label">Responsavel</label>
+            <select id="task_detail_responsible" v-model="assignmentForm.responsible_user_id" class="form-select">
+              <option value="">Sem responsavel</option>
+              <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }}</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-2 d-flex align-items-end">
+            <button type="button" class="btn btn-outline-primary w-100" @click="saveResponsible">Salvar</button>
+          </div>
+          <div class="col-12 col-md-3">
+            <label for="task_detail_collaborator" class="form-label">Colaborador</label>
+            <select id="task_detail_collaborator" v-model="assignmentForm.collaborator_user_id" class="form-select">
+              <option value="">Selecione</option>
+              <option v-for="user in users.filter((item) => item.id !== Number(assignmentForm.responsible_user_id) && !selectedTask.collaborators?.some((collaborator) => collaborator.id === item.id))" :key="user.id" :value="user.id">{{ user.name }}</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-2 d-flex align-items-end">
+            <button type="button" class="btn btn-outline-primary w-100" @click="addCollaboratorToSelectedTask">Adicionar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section v-if="project" class="panel mt-3">
     <div class="table-panel-header">
       <div>
@@ -441,5 +850,14 @@ onMounted(async () => {
     :message="confirmMessage"
     @cancel="confirmAction = null"
     @confirm="confirm"
+  />
+
+  <ConfirmModal
+    :show="Boolean(confirmTask)"
+    :busy="false"
+    title="Excluir tarefa"
+    :message="`Deseja realmente excluir a tarefa ${confirmTask?.title}?`"
+    @cancel="confirmTask = null"
+    @confirm="confirmDeleteTask"
   />
 </template>

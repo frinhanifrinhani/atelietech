@@ -49,4 +49,9 @@ class Status extends Model
     {
         return $this->hasMany(TaskWorkflowStage::class, 'final_status_id');
     }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
 }

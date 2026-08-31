@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\ProcessStageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RoleController;
+use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TaskWorkflowStageController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -41,6 +42,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
 
         Route::get('projects', [ProjectController::class, 'index'])->middleware('permission:projects.view');
         Route::get('projects/kanban', [ProjectController::class, 'kanban'])->middleware('permission:projects.view');
+        Route::get('projects/{project}/tasks/kanban', [TaskController::class, 'kanban'])->middleware('permission:tasks.view');
         Route::post('projects', [ProjectController::class, 'store'])->middleware('permission:projects.create');
         Route::get('projects/{project}', [ProjectController::class, 'show'])->middleware('permission:projects.view');
         Route::match(['put', 'patch'], 'projects/{project}', [ProjectController::class, 'update'])->middleware('permission:projects.update');
@@ -66,5 +68,16 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::get('task-workflow-stages/{taskWorkflowStage}', [TaskWorkflowStageController::class, 'show'])->middleware('permission:task_workflow_stages.view');
         Route::match(['put', 'patch'], 'task-workflow-stages/{taskWorkflowStage}', [TaskWorkflowStageController::class, 'update'])->middleware('permission:task_workflow_stages.update');
         Route::patch('task-workflow-stages/{taskWorkflowStage}/status', [TaskWorkflowStageController::class, 'status'])->middleware('permission:task_workflow_stages.inactivate');
+
+        Route::get('tasks', [TaskController::class, 'index'])->middleware('permission:tasks.view');
+        Route::post('tasks', [TaskController::class, 'store'])->middleware('permission:tasks.create');
+        Route::get('tasks/{task}', [TaskController::class, 'show'])->middleware('permission:tasks.view');
+        Route::match(['put', 'patch'], 'tasks/{task}', [TaskController::class, 'update'])->middleware('permission:tasks.update');
+        Route::delete('tasks/{task}', [TaskController::class, 'destroy'])->middleware('permission:tasks.delete');
+        Route::post('tasks/{task}/move', [TaskController::class, 'move'])->middleware('permission:tasks.move');
+        Route::put('tasks/{task}/responsible', [TaskController::class, 'assignResponsible'])->middleware('permission:tasks.assign');
+        Route::delete('tasks/{task}/responsible', [TaskController::class, 'removeResponsible'])->middleware('permission:tasks.assign');
+        Route::post('tasks/{task}/collaborators', [TaskController::class, 'addCollaborator'])->middleware('permission:tasks.assign');
+        Route::delete('tasks/{task}/collaborators/{user}', [TaskController::class, 'removeCollaborator'])->middleware('permission:tasks.assign');
     });
 });

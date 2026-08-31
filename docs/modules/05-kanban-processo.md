@@ -129,7 +129,9 @@ A RN22 permanece no backend. O Kanban nao calcula tarefas pendentes nem cria tar
 
 Se a API exigir justificativa, o frontend abre modal, exige preenchimento e reenvia a mesma operacao com `justification`.
 
-Enquanto o modulo de Tarefas nao existe, a contagem atual segue o comportamento do backend, que considera zero tarefas pendentes.
+Com o Modulo 07, a RN22 possui validacao real de tarefas pendentes no `ProjectService`. A pendencia considera tarefas nao removidas da iteracao atual e etapa atual do Projeto cuja raia atual em `task_workflow_stages` nao seja final.
+
+Se a etapa exige conclusao, a API bloqueia a movimentacao. Se nao exige, mas houver pendencias, a API exige justificativa e grava a quantidade/justificativa em `project_stage_movements`.
 
 ## Frontend
 
@@ -180,6 +182,6 @@ Frontend:
 
 - Nao ha swimlanes.
 - Nao ha criacao de Projeto diretamente em uma coluna.
-- Nao ha tarefas, subtarefas, anexos ou progresso de tarefas no card.
+- O card do Projeto nao exibe progresso detalhado de tarefas; a gestao de tarefas fica no detalhe do Projeto.
 - O endpoint do Kanban nao pagina por coluna no MVP.
 - A alternativa acessivel de movimentacao continua preservada no detalhe do Projeto.

@@ -178,7 +178,7 @@ Status: **ATUALIZADO**
 
 A RN22 avalia tarefas pendentes da etapa de origem do Projeto na iteracao atual.
 
-Consulta conceitual futura:
+Consulta conceitual:
 
 ```text
 tasks.project_id = projeto atual
@@ -193,25 +193,26 @@ Quando `require_completed_tasks = false`, permitir mediante alerta, confirmacao,
 
 ---
 
-## 10. Modelo futuro de Tarefas
+## 10. Modelo de Tarefas
 
 Status: **ATUALIZADO**
 
-Tarefas futuras usam:
+Tarefas usam:
 
 ```text
 project_id
 process_stage_id
 iteration_number
+current_workflow_stage_id
 ```
 
-Nao ha implementacao de Tarefas, Subtarefas ou Anexos nesta refatoracao.
+Nao ha `cycle_id` em Tarefas. Subtarefas e Anexos permanecem fora deste modulo.
 
 ## 10.1 Fluxo configuravel das Tarefas
 
 Status: **DECIDIDO**
 
-Raias futuras de Tarefas usam `task_workflow_stages`, entidade distinta de `process_stages`.
+Raias de Tarefas usam `task_workflow_stages`, entidade distinta de `process_stages`.
 
 Decisoes:
 
@@ -226,9 +227,9 @@ Decisoes:
 - status finais permitidos no MVP: `CONCLUIDA` e `CANCELADA`;
 - raia inicial nao pode ser final;
 - raia inicial ativa nao pode ser inativada;
-- inativacao de raia final fica estruturalmente permitida enquanto Tarefas ainda nao existem.
+- inativacao de raia nao final e bloqueada quando houver tarefa nao removida atualmente posicionada nela.
 
-No Modulo de Tarefas, uma tarefa nova sera criada na raia ativa inicial e com status `TASK / ABERTA`. Ao sair da inicial pela primeira vez, recebera `started_at` e `TASK / EM_ANDAMENTO`. Ao entrar em raia final, recebera `task_workflow_stage.final_status_id` e `completed_at`.
+Uma tarefa nova e criada na raia ativa inicial e com status `TASK / ABERTA`. Ao sair da inicial pela primeira vez, recebe `started_at` e `TASK / EM_ANDAMENTO`. Ao entrar em raia final, recebe `task_workflow_stage.final_status_id` e `completed_at`.
 
 ---
 

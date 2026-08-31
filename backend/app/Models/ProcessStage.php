@@ -40,4 +40,9 @@ class ProcessStage extends Model
     {
         return $this->hasMany(ProjectStageMovement::class, 'to_process_stage_id');
     }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
 }

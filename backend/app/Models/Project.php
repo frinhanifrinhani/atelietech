@@ -49,4 +49,9 @@ class Project extends Model
     {
         return $this->hasMany(ProjectStageMovement::class);
     }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
 }
