@@ -17,7 +17,7 @@ Implementar o gerenciamento de clientes de ponta a ponta:
 PostgreSQL -> Backend Laravel -> API REST -> Frontend Vue
 ```
 
-Ficaram fora desta etapa: Projetos, Ciclos, Etapas do processo, Kanban, Tarefas, Subtarefas e Anexos.
+Ficaram fora desta etapa: Projetos, Etapas do processo, Kanban, Tarefas, Subtarefas e Anexos.
 
 ## Migrations
 
@@ -118,7 +118,6 @@ Foi criado `StatusSeeder` com todos os status oficiais definidos na documentacao
 ```text
 CLIENT: ATIVO, INATIVO
 PROJECT: ATIVO, CONCLUIDO, CANCELADO, INATIVO
-CYCLE: EM_ANDAMENTO, CONCLUIDO, CANCELADO
 TASK: ABERTA, EM_ANDAMENTO, CONCLUIDA, CANCELADA
 SUBTASK: PENDENTE, CONCLUIDA, CANCELADA
 ```
@@ -395,7 +394,6 @@ Status oficiais encontrados:
 
 ```text
 CLIENT: 2
-CYCLE: 3
 PROJECT: 4
 SUBTASK: 3
 TASK: 4

@@ -2,7 +2,10 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClientController;
+use App\Http\Controllers\Api\ProcessStageController;
+use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RoleController;
+use App\Http\Controllers\Api\TaskWorkflowStageController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,5 +38,33 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::match(['put', 'patch'], 'clients/{client}', [ClientController::class, 'update'])->middleware('permission:clients.update');
         Route::patch('clients/{client}/status', [ClientController::class, 'status'])->middleware('permission:clients.inactivate');
         Route::delete('clients/{client}', [ClientController::class, 'destroy'])->middleware('permission:clients.delete');
+
+        Route::get('projects', [ProjectController::class, 'index'])->middleware('permission:projects.view');
+        Route::get('projects/kanban', [ProjectController::class, 'kanban'])->middleware('permission:projects.view');
+        Route::post('projects', [ProjectController::class, 'store'])->middleware('permission:projects.create');
+        Route::get('projects/{project}', [ProjectController::class, 'show'])->middleware('permission:projects.view');
+        Route::match(['put', 'patch'], 'projects/{project}', [ProjectController::class, 'update'])->middleware('permission:projects.update');
+        Route::patch('projects/{project}/status', [ProjectController::class, 'status'])->middleware('permission:projects.inactivate');
+        Route::get('projects/{project}/movements', [ProjectController::class, 'movements'])->middleware('permission:projects.view');
+        Route::post('projects/{project}/move', [ProjectController::class, 'move'])->middleware('permission:projects.move');
+        Route::post('projects/{project}/start-iteration', [ProjectController::class, 'startIteration'])->middleware('permission:projects.start_iteration');
+        Route::post('projects/{project}/complete', [ProjectController::class, 'complete'])->middleware('permission:projects.complete');
+        Route::post('projects/{project}/cancel', [ProjectController::class, 'cancel'])->middleware('permission:projects.cancel');
+        Route::delete('projects/{project}', [ProjectController::class, 'destroy'])->middleware('permission:projects.delete');
+
+        Route::get('process-stages', [ProcessStageController::class, 'index'])->middleware('permission:process_stages.view');
+        Route::put('process-stages/reorder', [ProcessStageController::class, 'reorder'])->middleware('permission:process_stages.reorder');
+        Route::post('process-stages', [ProcessStageController::class, 'store'])->middleware('permission:process_stages.create');
+        Route::get('process-stages/{processStage}', [ProcessStageController::class, 'show'])->middleware('permission:process_stages.view');
+        Route::match(['put', 'patch'], 'process-stages/{processStage}', [ProcessStageController::class, 'update'])->middleware('permission:process_stages.update');
+        Route::patch('process-stages/{processStage}/status', [ProcessStageController::class, 'status'])->middleware('permission:process_stages.inactivate');
+
+        Route::get('task-workflow-stages', [TaskWorkflowStageController::class, 'index'])->middleware('permission:task_workflow_stages.view');
+        Route::get('task-workflow-stages/final-statuses', [TaskWorkflowStageController::class, 'finalStatuses'])->middleware('permission:task_workflow_stages.view');
+        Route::put('task-workflow-stages/reorder', [TaskWorkflowStageController::class, 'reorder'])->middleware('permission:task_workflow_stages.reorder');
+        Route::post('task-workflow-stages', [TaskWorkflowStageController::class, 'store'])->middleware('permission:task_workflow_stages.create');
+        Route::get('task-workflow-stages/{taskWorkflowStage}', [TaskWorkflowStageController::class, 'show'])->middleware('permission:task_workflow_stages.view');
+        Route::match(['put', 'patch'], 'task-workflow-stages/{taskWorkflowStage}', [TaskWorkflowStageController::class, 'update'])->middleware('permission:task_workflow_stages.update');
+        Route::patch('task-workflow-stages/{taskWorkflowStage}/status', [TaskWorkflowStageController::class, 'status'])->middleware('permission:task_workflow_stages.inactivate');
     });
 });

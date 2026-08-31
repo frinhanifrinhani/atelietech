@@ -9,6 +9,13 @@ import ClientDetailView from '@/views/clients/ClientDetailView.vue'
 import ClientEditView from '@/views/clients/ClientEditView.vue'
 import ClientListView from '@/views/clients/ClientListView.vue'
 import DashboardView from '@/views/dashboard/DashboardView.vue'
+import ProjectCreateView from '@/views/projects/ProjectCreateView.vue'
+import ProjectDetailView from '@/views/projects/ProjectDetailView.vue'
+import ProjectKanbanView from '@/views/projects/ProjectKanbanView.vue'
+import ProjectEditView from '@/views/projects/ProjectEditView.vue'
+import ProjectListView from '@/views/projects/ProjectListView.vue'
+import ProcessStageListView from '@/views/processStages/ProcessStageListView.vue'
+import TaskWorkflowStageListView from '@/views/taskWorkflowStages/TaskWorkflowStageListView.vue'
 import UserListView from '@/views/users/UserListView.vue'
 import UserCreateView from '@/views/users/UserCreateView.vue'
 import UserEditView from '@/views/users/UserEditView.vue'
@@ -92,6 +99,36 @@ export const routes = [
         meta: { requiredPermission: 'clients.update' },
       },
       {
+        path: 'projects',
+        name: 'projects.index',
+        component: ProjectListView,
+        meta: { requiredPermission: 'projects.view' },
+      },
+      {
+        path: 'projects/kanban',
+        name: 'projects.kanban',
+        component: ProjectKanbanView,
+        meta: { requiredPermission: 'projects.view' },
+      },
+      {
+        path: 'projects/create',
+        name: 'projects.create',
+        component: ProjectCreateView,
+        meta: { requiredPermission: 'projects.create' },
+      },
+      {
+        path: 'projects/:id',
+        name: 'projects.show',
+        component: ProjectDetailView,
+        meta: { requiredPermission: 'projects.view' },
+      },
+      {
+        path: 'projects/:id/edit',
+        name: 'projects.edit',
+        component: ProjectEditView,
+        meta: { requiredPermission: 'projects.update' },
+      },
+      {
         path: 'users',
         name: 'users.index',
         component: UserListView,
@@ -114,6 +151,18 @@ export const routes = [
         name: 'users.edit',
         component: UserEditView,
         meta: { requiredPermission: 'users.update' },
+      },
+      {
+        path: 'process-stages',
+        name: 'process-stages.index',
+        component: ProcessStageListView,
+        meta: { requiredPermission: 'process_stages.view' },
+      },
+      {
+        path: 'task-workflow-stages',
+        name: 'task-workflow-stages.index',
+        component: TaskWorkflowStageListView,
+        meta: { requiredPermission: 'task_workflow_stages.view' },
       },
     ],
   },

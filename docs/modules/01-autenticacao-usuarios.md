@@ -11,7 +11,7 @@ Fonte funcional: `docs/01-especificacao-mvp.md`, `docs/02-modelo-dados.md` e `do
 - Autorizacao por permissoes efetivas em `roles -> role_permissions -> permissions`.
 - Nenhuma decisao de autorizacao baseada no nome do papel.
 - Cadastro administrativo de usuarios com link unico de primeiro acesso enviado por e-mail.
-- Nenhum modulo de clientes, projetos, ciclos, status, tarefas, subtarefas ou anexos implementado nesta etapa.
+- Nenhum modulo de clientes, projetos, status, tarefas, subtarefas ou anexos implementado nesta etapa.
 
 ## Tabelas do modulo
 
@@ -105,7 +105,7 @@ O arquivo `.env` permanece ignorado pelo Git. O `.env.example` contem apenas os 
 - Administrador Geral: todas as permissoes oficiais cadastradas.
 - Gerente: `clients.view`, `clients.create`, `clients.update`, `clients.delete`, `projects.view`, `projects.create`, `projects.update`, `projects.delete`.
 - Product Owner: `projects.view`, `projects.create`, `projects.update`, `projects.delete`.
-- Scrum Master: `cycles.view`, `cycles.move`.
+- Scrum Master: `projects.view`, `projects.move`.
 - Desenvolvedor: `tasks.view`, `tasks.move`, `subtasks.view`, `subtasks.create`, `subtasks.update`, `subtasks.assign`.
 
 ## Testes

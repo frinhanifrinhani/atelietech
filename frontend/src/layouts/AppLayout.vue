@@ -47,11 +47,30 @@ async function logout() {
           <span class="nav-icon">C</span>
           <span>Clientes</span>
         </RouterLink>
+        <RouterLink v-if="auth.hasPermission('projects.view')" class="nav-link" to="/projects">
+          <span class="nav-icon">P</span>
+          <span>Projetos</span>
+        </RouterLink>
+        <RouterLink v-if="auth.hasPermission('projects.view')" class="nav-link" to="/projects/kanban">
+          <span class="nav-icon">K</span>
+          <span>Kanban</span>
+        </RouterLink>
         <div v-if="auth.hasPermission('users.view')" class="sidebar-nav-group">
           <div class="sidebar-section-label">Administracao</div>
-          <RouterLink class="nav-link" to="/users">
+          <RouterLink v-if="auth.hasPermission('users.view')" class="nav-link" to="/users">
             <span class="nav-icon">U</span>
             <span>Usuarios</span>
+          </RouterLink>
+        </div>
+        <div v-if="auth.hasPermission('process_stages.view') || auth.hasPermission('task_workflow_stages.view')" class="sidebar-nav-group">
+          <div class="sidebar-section-label">Configuracoes</div>
+          <RouterLink v-if="auth.hasPermission('process_stages.view')" class="nav-link" to="/process-stages">
+            <span class="nav-icon">E</span>
+            <span>Etapas</span>
+          </RouterLink>
+          <RouterLink v-if="auth.hasPermission('task_workflow_stages.view')" class="nav-link" to="/task-workflow-stages">
+            <span class="nav-icon">F</span>
+            <span>Fluxo das Tarefas</span>
           </RouterLink>
         </div>
       </nav>
