@@ -68,6 +68,9 @@ const confirmTask = ref(null)
 const assignmentForm = reactive({
   responsible_user_id: '',
   collaborator_user_id: '',
+  responsible_query: '',
+  collaborator_query: '',
+  collaborator_preview_ids: [],
 })
 
 const moveForm = reactive({
@@ -79,8 +82,18 @@ const isActive = computed(() => project.value?.status?.slug === 'ATIVO')
 const canToggleStatus = computed(() => ['ATIVO', 'INATIVO'].includes(project.value?.status?.slug))
 const statusLabel = computed(() => project.value?.status?.name || project.value?.status?.slug || 'Nao informado')
 const taskFormMode = computed(() => (editingTask.value ? 'edit' : 'create'))
+const taskFormTitle = computed(() => (taskFormMode.value === 'create' ? 'Nova tarefa' : 'Editar tarefa'))
 const canMoveTasks = computed(() => auth.hasPermission('tasks.move'))
 const allTasks = computed(() => taskStages.value.flatMap((stage) => stage.tasks || []))
+const activeUsers = computed(() => users.value.filter((user) => user.is_active))
+const detailCollaboratorOptions = computed(() => activeUsers.value.filter((user) => (
+  user.id !== Number(assignmentForm.responsible_user_id)
+    && !selectedTask.value?.collaborators?.some((collaborator) => collaborator.id === user.id)
+)))
+const detailResponsiblePreview = computed(() => activeUsers.value.find((user) => user.id === Number(assignmentForm.responsible_user_id)))
+const detailCollaboratorPreviews = computed(() => assignmentForm.collaborator_preview_ids
+  .map((userId) => activeUsers.value.find((user) => user.id === Number(userId)))
+  .filter(Boolean))
 const groupedMovements = computed(() => {
   const groups = new Map()
 
@@ -320,6 +333,60 @@ function clearTaskDrag() {
   draggedFromWorkflowStageId.value = null
 }
 
+function userOptionLabel(user) {
+  return user?.name || ''
+}
+
+function findUserByAutocomplete(value, options = activeUsers.value) {
+  const normalized = value.trim().toLowerCase()
+  return options.find((user) => [user.name, userOptionLabel(user)]
+    .filter(Boolean)
+    .some((label) => label.toLowerCase() === normalized))
+}
+
+function findUsersByAutocompleteList(value, options = activeUsers.value) {
+  return value
+    .split(',')
+    .map((item) => findUserByAutocomplete(item, options))
+    .filter(Boolean)
+}
+
+function syncDetailCollaboratorPreviews() {
+  const selectedIds = findUsersByAutocompleteList(assignmentForm.collaborator_query, detailCollaboratorOptions.value)
+    .map((user) => user.id)
+  assignmentForm.collaborator_preview_ids = [...assignmentForm.collaborator_preview_ids, ...selectedIds]
+    .filter((userId, index, ids) => ids.indexOf(userId) === index)
+  if (selectedIds.length) assignmentForm.collaborator_query = ''
+}
+
+function removeDetailCollaboratorPreview(userId) {
+  assignmentForm.collaborator_preview_ids = assignmentForm.collaborator_preview_ids.filter((id) => id !== userId)
+  assignmentForm.collaborator_query = ''
+}
+
+function removeDetailResponsiblePreview() {
+  assignmentForm.responsible_user_id = ''
+  assignmentForm.responsible_query = ''
+}
+
+function formatDetailCollaboratorOnComma(event) {
+  if (event.key !== ',') return
+
+  event.preventDefault()
+  syncDetailCollaboratorPreviews()
+  assignmentForm.collaborator_query = ''
+}
+
+function selectDetailResponsible() {
+  if (!assignmentForm.responsible_query.trim()) {
+    return
+  }
+
+  const user = findUserByAutocomplete(assignmentForm.responsible_query)
+  assignmentForm.responsible_user_id = user?.id || ''
+  if (user) assignmentForm.responsible_query = ''
+}
+
 function snapshotTaskStages() {
   return taskStages.value.map((stage) => ({ ...stage, tasks: stage.tasks.map((task) => ({ ...task })) }))
 }
@@ -387,19 +454,44 @@ async function completeTaskDrop(toWorkflowStageId) {
 async function saveResponsible() {
   if (!selectedTask.value) return
 
+  selectDetailResponsible()
+  if (!assignmentForm.responsible_user_id) return
+
   const taskId = selectedTask.value.id
-  const updated = assignmentForm.responsible_user_id
-    ? await assignTaskResponsible(taskId, Number(assignmentForm.responsible_user_id))
-    : await removeTaskResponsible(taskId)
+  const updated = await assignTaskResponsible(taskId, Number(assignmentForm.responsible_user_id))
   selectedTask.value = updated
+  assignmentForm.responsible_user_id = ''
+  assignmentForm.responsible_query = ''
   await loadTasks()
 }
 
 async function addCollaboratorToSelectedTask() {
-  if (!selectedTask.value || !assignmentForm.collaborator_user_id) return
+  if (!selectedTask.value) return
 
-  selectedTask.value = await addTaskCollaborator(selectedTask.value.id, Number(assignmentForm.collaborator_user_id))
+  syncDetailCollaboratorPreviews()
+  const collaborators = detailCollaboratorPreviews.value.filter((user) => (
+    !selectedTask.value.collaborators?.some((collaborator) => collaborator.id === user.id)
+  ))
+  if (!collaborators.length) return
+
+  let updated = selectedTask.value
+  for (const user of collaborators) {
+    updated = await addTaskCollaborator(updated.id, Number(user.id))
+  }
+
+  selectedTask.value = updated
   assignmentForm.collaborator_user_id = ''
+  assignmentForm.collaborator_query = ''
+  assignmentForm.collaborator_preview_ids = []
+  await loadTasks()
+}
+
+async function removeResponsibleFromSelectedTask() {
+  if (!selectedTask.value) return
+
+  selectedTask.value = await removeTaskResponsible(selectedTask.value.id)
+  assignmentForm.responsible_user_id = ''
+  assignmentForm.responsible_query = ''
   await loadTasks()
 }
 
@@ -412,8 +504,11 @@ async function removeCollaboratorFromSelectedTask(userId) {
 
 function openTaskDetail(task) {
   selectedTask.value = task
-  assignmentForm.responsible_user_id = task.responsible?.id || ''
+  assignmentForm.responsible_user_id = ''
+  assignmentForm.responsible_query = ''
   assignmentForm.collaborator_user_id = ''
+  assignmentForm.collaborator_query = ''
+  assignmentForm.collaborator_preview_ids = []
 }
 
 async function confirmDeleteTask() {
@@ -657,18 +752,36 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     <ErrorAlert :message="taskMessage" />
     <div v-if="taskSuccess" class="alert alert-success mx-3 mt-3">{{ taskSuccess }}</div>
 
-    <TaskForm
-      v-if="showTaskForm"
-      class="m-3"
-      :mode="taskFormMode"
-      :initial-value="editingTask || {}"
-      :users="users"
-      :loading="savingTask"
-      :errors="taskErrors"
-      :message="taskFormMessage"
-      @submit="submitTask"
-      @cancel="closeTaskForm"
-    />
+    <Teleport to="body">
+      <div v-if="showTaskForm" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <div>
+                <h2 class="modal-title fs-5">{{ taskFormTitle }}</h2>
+                <p class="text-muted-strong mb-0">A tarefa sera vinculada a iteracao e etapa atuais do projeto</p>
+              </div>
+              <button type="button" class="btn-close" :disabled="savingTask" @click="closeTaskForm"></button>
+            </div>
+            <div class="modal-body p-0">
+              <TaskForm
+                class="task-form--modal"
+                :mode="taskFormMode"
+                :initial-value="editingTask || {}"
+                :users="users"
+                :loading="savingTask"
+                :errors="taskErrors"
+                :message="taskFormMessage"
+                :show-header="false"
+                @submit="submitTask"
+                @cancel="closeTaskForm"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-if="showTaskForm" class="modal-backdrop fade show"></div>
+    </Teleport>
 
     <div v-if="loadingTasks" class="p-4"><LoadingSpinner label="Carregando tarefas" /></div>
     <div v-else-if="!taskStages.length" class="kanban-empty-state">Nenhuma raia ativa configurada para tarefas.</div>
@@ -736,66 +849,121 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </div>
   </section>
 
-  <section v-if="selectedTask" class="panel entity-detail mt-3">
-    <div class="entity-summary">
-      <div>
-        <div class="text-muted-strong small mb-1">{{ selectedTask.task_code }}</div>
-        <h2 class="fs-5 mb-2">{{ selectedTask.title }}</h2>
-        <div class="d-flex flex-wrap gap-2">
-          <StatusBadge :active="selectedTask.status?.slug !== 'CANCELADA'" :label="selectedTask.status?.name || selectedTask.status?.slug" />
-          <span>{{ selectedTask.workflow_stage?.name || 'Raia nao informada' }}</span>
+  <Teleport to="body">
+    <div v-if="selectedTask" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+      <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <div class="text-muted-strong small mb-1">{{ selectedTask.task_code }}</div>
+              <h2 class="modal-title fs-5">{{ selectedTask.title }}</h2>
+            </div>
+            <button type="button" class="btn-close" @click="selectedTask = null"></button>
+          </div>
+          <div class="modal-body">
+            <section class="entity-detail task-detail-modal">
+              <div class="entity-summary task-modal-summary">
+                <div class="d-flex flex-wrap gap-2">
+                  <StatusBadge :active="selectedTask.status?.slug !== 'CANCELADA'" :label="selectedTask.status?.name || selectedTask.status?.slug" />
+                  <span>{{ selectedTask.workflow_stage?.name || 'Raia nao informada' }}</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                  <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-outline-primary btn-sm" @click="openEditTaskForm(selectedTask)">Editar</button>
+                  <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
+                </div>
+              </div>
+              <div class="detail-grid">
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Projeto</div><div>{{ selectedTask.project?.name || project.name }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedTask.iteration_number }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Etapa</div><div>{{ selectedTask.process_stage?.name || '-' }}</div></div>
+                <div class="detail-item">
+                  <div class="text-muted-strong small mb-1">Responsavel</div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <span v-if="!selectedTask.responsible">Sem responsavel</span>
+                    <span v-else class="rule-badge">
+                      {{ selectedTask.responsible.name }}
+                      <button v-if="auth.hasPermission('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeResponsibleFromSelectedTask">Remover</button>
+                    </span>
+                  </div>
+                </div>
+                <div class="detail-item detail-item--wide">
+                  <div class="text-muted-strong small mb-1">Colaboradores</div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <span v-if="!selectedTask.collaborators?.length">Nenhum colaborador</span>
+                    <span v-for="user in selectedTask.collaborators" :key="user.id" class="rule-badge">
+                      {{ user.name }}
+                      <button v-if="auth.hasPermission('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSelectedTask(user.id)">Remover</button>
+                    </span>
+                  </div>
+                </div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Abertura</div><div>{{ formatDate(selectedTask.opened_at, '-') }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Inicio</div><div>{{ formatDate(selectedTask.started_at, '-') }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Conclusao</div><div>{{ formatDate(selectedTask.completed_at, '-') }}</div></div>
+                <div class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedTask.description || 'Nao informado' }}</div></div>
+                <div v-if="auth.hasPermission('tasks.assign')" class="detail-item detail-item--wide">
+                  <div class="task-assignment-panel">
+                    <div class="task-assignment-field">
+                      <label for="task_detail_responsible" class="form-label">Responsavel</label>
+                      <div class="assignee-autocomplete">
+                        <span v-if="detailResponsiblePreview" class="rule-badge">
+                          {{ detailResponsiblePreview.name }}
+                          <button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeDetailResponsiblePreview">Remover</button>
+                        </span>
+                        <input
+                          id="task_detail_responsible"
+                          v-model="assignmentForm.responsible_query"
+                          type="text"
+                          list="task_detail_responsible_options"
+                          placeholder="Digite para buscar"
+                          @input="selectDetailResponsible"
+                          @change="selectDetailResponsible"
+                          @blur="selectDetailResponsible"
+                        />
+                      </div>
+                      <datalist id="task_detail_responsible_options">
+                        <option v-for="user in activeUsers" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option>
+                      </datalist>
+                    </div>
+                    <div class="task-assignment-action">
+                      <button type="button" class="btn btn-outline-primary task-assignment-button" @click="saveResponsible">Adicionar responsavel</button>
+                    </div>
+                    <div class="task-assignment-field">
+                      <label for="task_detail_collaborator" class="form-label">Colaborador</label>
+                      <div class="assignee-autocomplete">
+                        <span v-for="user in detailCollaboratorPreviews" :key="user.id" class="rule-badge">
+                          {{ user.name }}
+                          <button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeDetailCollaboratorPreview(user.id)">Remover</button>
+                        </span>
+                        <input
+                          id="task_detail_collaborator"
+                          v-model="assignmentForm.collaborator_query"
+                          type="text"
+                          list="task_detail_collaborator_options"
+                          placeholder="Informe um ou mais colaboradores"
+                          @input="syncDetailCollaboratorPreviews"
+                          @keydown="formatDetailCollaboratorOnComma"
+                          @change="syncDetailCollaboratorPreviews"
+                          @blur="syncDetailCollaboratorPreviews"
+                          @keydown.enter.prevent="addCollaboratorToSelectedTask"
+                        />
+                      </div>
+                      <datalist id="task_detail_collaborator_options">
+                        <option v-for="user in detailCollaboratorOptions" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option>
+                      </datalist>
+                    </div>
+                    <div class="task-assignment-action">
+                      <button type="button" class="btn btn-outline-primary task-assignment-button" @click="addCollaboratorToSelectedTask">Adicionar</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
-      </div>
-      <div class="d-flex flex-wrap gap-2">
-        <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-outline-primary btn-sm" @click="openEditTaskForm(selectedTask)">Editar</button>
-        <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
       </div>
     </div>
-    <div class="detail-grid">
-      <div class="detail-item"><div class="text-muted-strong small mb-1">Projeto</div><div>{{ selectedTask.project?.name || project.name }}</div></div>
-      <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedTask.iteration_number }}</div></div>
-      <div class="detail-item"><div class="text-muted-strong small mb-1">Etapa</div><div>{{ selectedTask.process_stage?.name || '-' }}</div></div>
-      <div class="detail-item"><div class="text-muted-strong small mb-1">Responsavel</div><div>{{ selectedTask.responsible?.name || 'Sem responsavel' }}</div></div>
-      <div class="detail-item"><div class="text-muted-strong small mb-1">Abertura</div><div>{{ formatDate(selectedTask.opened_at, '-') }}</div></div>
-      <div class="detail-item"><div class="text-muted-strong small mb-1">Inicio</div><div>{{ formatDate(selectedTask.started_at, '-') }}</div></div>
-      <div class="detail-item"><div class="text-muted-strong small mb-1">Conclusao</div><div>{{ formatDate(selectedTask.completed_at, '-') }}</div></div>
-      <div class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedTask.description || 'Nao informado' }}</div></div>
-      <div class="detail-item detail-item--wide">
-        <div class="text-muted-strong small mb-1">Colaboradores</div>
-        <div class="d-flex flex-wrap gap-2">
-          <span v-if="!selectedTask.collaborators?.length">Nenhum colaborador</span>
-          <span v-for="user in selectedTask.collaborators" :key="user.id" class="rule-badge">
-            {{ user.name }}
-            <button v-if="auth.hasPermission('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSelectedTask(user.id)">Remover</button>
-          </span>
-        </div>
-      </div>
-      <div v-if="auth.hasPermission('tasks.assign')" class="detail-item detail-item--wide">
-        <div class="row g-2">
-          <div class="col-12 col-md-5">
-            <label for="task_detail_responsible" class="form-label">Responsavel</label>
-            <select id="task_detail_responsible" v-model="assignmentForm.responsible_user_id" class="form-select">
-              <option value="">Sem responsavel</option>
-              <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }}</option>
-            </select>
-          </div>
-          <div class="col-12 col-md-2 d-flex align-items-end">
-            <button type="button" class="btn btn-outline-primary w-100" @click="saveResponsible">Salvar</button>
-          </div>
-          <div class="col-12 col-md-3">
-            <label for="task_detail_collaborator" class="form-label">Colaborador</label>
-            <select id="task_detail_collaborator" v-model="assignmentForm.collaborator_user_id" class="form-select">
-              <option value="">Selecione</option>
-              <option v-for="user in users.filter((item) => item.id !== Number(assignmentForm.responsible_user_id) && !selectedTask.collaborators?.some((collaborator) => collaborator.id === item.id))" :key="user.id" :value="user.id">{{ user.name }}</option>
-            </select>
-          </div>
-          <div class="col-12 col-md-2 d-flex align-items-end">
-            <button type="button" class="btn btn-outline-primary w-100" @click="addCollaboratorToSelectedTask">Adicionar</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
+    <div v-if="selectedTask" class="modal-backdrop fade show"></div>
+  </Teleport>
 
   <section v-if="project" class="panel mt-3">
     <div class="table-panel-header">

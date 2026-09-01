@@ -1200,6 +1200,74 @@ a {
   text-align: left;
 }
 
+.task-form--modal {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.task-detail-modal .detail-grid {
+  border: 1px solid var(--app-border-soft);
+}
+
+.task-modal-summary {
+  margin-bottom: 20px;
+  border-bottom: 0;
+}
+
+.task-assignment-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.4fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.task-assignment-field {
+  min-width: 0;
+}
+
+.task-assignment-action {
+  min-width: 0;
+}
+
+.assignee-autocomplete {
+  min-height: 42px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.assignee-autocomplete:focus-within {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 0.2rem rgba(45, 99, 209, 0.12);
+}
+
+.assignee-autocomplete input {
+  min-width: 180px;
+  flex: 1 1 180px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+}
+
+.task-assignment-button {
+  width: 100%;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 14px;
+  padding-left: 14px;
+  font-weight: 800;
+  white-space: normal;
+}
+
 .kanban-card-link:hover .kanban-card-title {
   color: var(--app-accent);
   text-decoration: underline;
@@ -1251,6 +1319,10 @@ a {
 
 @media (max-width: 991.98px) {
   .kanban-filter-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .task-assignment-panel {
     grid-template-columns: 1fr;
   }
 

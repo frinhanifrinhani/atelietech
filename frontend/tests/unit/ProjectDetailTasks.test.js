@@ -1,6 +1,6 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProjectDetailView from '@/views/projects/ProjectDetailView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getProject, listProjectMovements } from '@/services/projectService'
@@ -13,6 +13,7 @@ import {
   listProjectTaskKanban,
   moveTask,
   removeTaskCollaborator,
+  removeTaskResponsible,
   updateTask,
 } from '@/services/taskService'
 
@@ -120,18 +121,26 @@ function mountView(permissions = [
 
 describe('ProjectDetailView tasks', () => {
   beforeEach(() => {
+    document.body.innerHTML = ''
     vi.clearAllMocks()
     getProject.mockResolvedValue(projectPayload())
     listProjectMovements.mockResolvedValue({ data: [] })
     listProcessStages.mockResolvedValue({ data: [] })
-    listUsers.mockResolvedValue({ data: [{ id: 7, name: 'Dev', is_active: true }, { id: 8, name: 'PO', is_active: true }] })
+    listUsers.mockResolvedValue({ data: [{ id: 7, name: 'Dev', is_active: true }, { id: 8, name: 'PO', is_active: true }, { id: 9, name: 'QA', is_active: true }] })
     listProjectTaskKanban.mockResolvedValue(kanbanPayload())
     createTask.mockResolvedValue(taskPayload({ id: 21 }))
     updateTask.mockResolvedValue(taskPayload({ title: 'Atualizada' }))
     moveTask.mockResolvedValue(taskPayload({ workflowStageId: 2, workflowStageName: 'Desenvolvimento', status: 'EM_ANDAMENTO', started_at: '2026-08-31T13:00:00Z' }))
     assignTaskResponsible.mockResolvedValue(taskPayload({ responsible: { id: 7, name: 'Dev' } }))
-    addTaskCollaborator.mockResolvedValue(taskPayload({ collaborators: [{ id: 8, name: 'PO' }] }))
+    addTaskCollaborator
+      .mockResolvedValueOnce(taskPayload({ collaborators: [{ id: 8, name: 'PO' }] }))
+      .mockResolvedValue(taskPayload({ collaborators: [{ id: 8, name: 'PO' }, { id: 9, name: 'QA' }] }))
     removeTaskCollaborator.mockResolvedValue(taskPayload())
+    removeTaskResponsible.mockResolvedValue(taskPayload({ responsible: null }))
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
   })
 
   it('carrega contexto do projeto e Kanban dinamico de tarefas', async () => {
@@ -151,15 +160,22 @@ describe('ProjectDetailView tasks', () => {
     await flushPromises()
 
     await wrapper.findAll('button').find((button) => button.text() === 'Nova Tarefa').trigger('click')
-    await wrapper.find('#task_title').setValue('Nova tarefa')
-    await wrapper.find('#task_responsible').setValue('7')
-    await wrapper.find('form.task-form').trigger('submit')
+    expect(document.body.querySelector('.modal-title')?.textContent).toContain('Nova tarefa')
+    await new DOMWrapper(document.body.querySelector('#task_title')).setValue('Nova tarefa')
+    await new DOMWrapper(document.body.querySelector('#task_responsible')).setValue('Dev')
+    const createCollaborators = new DOMWrapper(document.body.querySelector('#task_collaborators'))
+    await createCollaborators.setValue('PO')
+    await createCollaborators.trigger('keydown', { key: ',' })
+    expect(document.body.querySelector('#task_collaborators')?.value).toBe('')
+    await createCollaborators.setValue('QA')
+    await new DOMWrapper(document.body.querySelector('form.task-form')).trigger('submit')
     await flushPromises()
 
     expect(createTask).toHaveBeenCalledWith(expect.objectContaining({
       project_id: 10,
       title: 'Nova tarefa',
       responsible_user_id: 7,
+      collaborator_user_ids: [8, 9],
     }))
   })
 
@@ -182,17 +198,93 @@ describe('ProjectDetailView tasks', () => {
 
     wrapper.vm.openTaskDetail(wrapper.vm.taskStages[0].tasks[0])
     await flushPromises()
-    await wrapper.find('#task_detail_responsible').setValue('7')
-    await wrapper.findAll('button').find((button) => button.text() === 'Salvar').trigger('click')
+    expect(document.body.querySelector('.modal-title')?.textContent).toContain('Implementar endpoint')
+    const detailResponsible = new DOMWrapper(document.body.querySelector('#task_detail_responsible'))
+    await detailResponsible.setValue('Dev')
+    await detailResponsible.trigger('blur')
+    expect(document.body.querySelector('#task_detail_responsible')?.value).toBe('')
+    expect([...document.body.querySelectorAll('.assignee-autocomplete .rule-badge')].some((badge) => badge.textContent.includes('Dev'))).toBe(true)
+    await new DOMWrapper([...document.body.querySelectorAll('button')].find((button) => button.textContent === 'Adicionar responsavel')).trigger('click')
     await flushPromises()
 
     expect(assignTaskResponsible).toHaveBeenCalledWith(20, 7)
+    expect(document.body.querySelector('#task_detail_responsible')?.value).toBe('')
 
-    await wrapper.find('#task_detail_collaborator').setValue('8')
-    await wrapper.findAll('button').find((button) => button.text() === 'Adicionar').trigger('click')
+    const detailCollaborator = new DOMWrapper(document.body.querySelector('#task_detail_collaborator'))
+    await detailCollaborator.setValue('PO')
+    await detailCollaborator.trigger('keydown', { key: ',' })
+    expect(document.body.querySelector('#task_detail_collaborator')?.value).toBe('')
+    await detailCollaborator.setValue('QA')
+    await detailCollaborator.trigger('keydown', { key: ',' })
+    expect(document.body.querySelector('#task_detail_collaborator')?.value).toBe('')
+    await new DOMWrapper([...document.body.querySelectorAll('button')].find((button) => button.textContent === 'Adicionar')).trigger('click')
     await flushPromises()
 
     expect(addTaskCollaborator).toHaveBeenCalledWith(20, 8)
+    expect(addTaskCollaborator).toHaveBeenCalledWith(20, 9)
+  })
+
+  it('mostra responsavel no mesmo formato de colaborador e permite remover no detalhe', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.vm.openTaskDetail(taskPayload({
+      responsible: { id: 7, name: 'Dev' },
+      collaborators: [{ id: 8, name: 'PO' }],
+    }))
+    await flushPromises()
+
+    const detailBadges = [...document.body.querySelectorAll('.detail-grid .rule-badge')]
+    expect(detailBadges.some((badge) => badge.textContent.includes('Dev'))).toBe(true)
+    expect(detailBadges.some((badge) => badge.textContent.includes('PO'))).toBe(true)
+
+    const responsibleRemoveButton = detailBadges
+      .find((badge) => badge.textContent.includes('Dev'))
+      .querySelector('button')
+    await new DOMWrapper(responsibleRemoveButton).trigger('click')
+
+    expect(removeTaskResponsible).toHaveBeenCalledWith(20)
+  })
+
+  it('formata responsavel como chip ao pressionar tab', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.vm.openTaskDetail(wrapper.vm.taskStages[0].tasks[0])
+    await flushPromises()
+
+    const detailResponsible = new DOMWrapper(document.body.querySelector('#task_detail_responsible'))
+    await detailResponsible.setValue('Dev')
+    await detailResponsible.trigger('keydown', { key: 'Tab' })
+    await detailResponsible.trigger('blur')
+
+    expect(document.body.querySelector('#task_detail_responsible')?.value).toBe('')
+    expect([...document.body.querySelectorAll('.assignee-autocomplete .rule-badge')].some((badge) => badge.textContent.includes('Dev'))).toBe(true)
+  })
+
+  it('remove chips dos autocompletes sem remover responsavel ou colaborador da tarefa', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.vm.openTaskDetail(taskPayload({
+      responsible: { id: 7, name: 'Dev' },
+      collaborators: [{ id: 8, name: 'PO' }],
+    }))
+    await flushPromises()
+
+    const autocompleteRemoveButtons = [...document.body.querySelectorAll('.assignee-autocomplete .btn-link')]
+    expect(autocompleteRemoveButtons).toHaveLength(0)
+
+    const detailCollaborator = new DOMWrapper(document.body.querySelector('#task_detail_collaborator'))
+    await detailCollaborator.setValue('QA')
+    await detailCollaborator.trigger('keydown', { key: ',' })
+
+    const pendingRemoveButtons = [...document.body.querySelectorAll('.assignee-autocomplete .btn-link')]
+    expect(pendingRemoveButtons).toHaveLength(1)
+    await new DOMWrapper(pendingRemoveButtons[0]).trigger('click')
+
+    expect(assignTaskResponsible).not.toHaveBeenCalled()
+    expect(removeTaskCollaborator).not.toHaveBeenCalled()
   })
 
   it('exibe tarefas em modo leitura quando nao possui permissoes de acao', async () => {

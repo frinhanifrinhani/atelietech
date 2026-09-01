@@ -1,6 +1,6 @@
-import { mount, flushPromises } from '@vue/test-utils'
+import { DOMWrapper, mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProjectKanbanView from '@/views/projects/ProjectKanbanView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { listClients } from '@/services/clientService'
@@ -54,6 +54,9 @@ function projectPayload(overrides = {}) {
     current_process_stage: { id: stageId, name: stageId === 1 ? 'Planejamento' : 'Diagnostico' },
     status: { slug: overrides.status || 'ATIVO', name: overrides.status || 'Ativo' },
     client: { id: 4, company_name: overrides.client || 'Empresa ABC' },
+    description: overrides.description || 'Projeto de teste',
+    created_at: overrides.created_at || '2026-08-31T12:00:00Z',
+    updated_at: overrides.updated_at || '2026-08-31T13:00:00Z',
   }
 }
 
@@ -78,9 +81,14 @@ function mountView(permissions = ['projects.view', 'projects.move', 'projects.cr
 
 describe('ProjectKanbanView', () => {
   beforeEach(() => {
+    document.body.innerHTML = ''
     vi.clearAllMocks()
     listClients.mockResolvedValue({ data: [{ id: 4, company_name: 'Empresa ABC' }] })
     listProjectKanban.mockResolvedValue(stagesPayload())
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
   })
 
   it('carrega colunas, cards, contadores e empty state por etapa', async () => {
@@ -96,6 +104,20 @@ describe('ProjectKanbanView', () => {
     expect(columns[1].text()).toContain('Nenhum projeto nesta etapa')
     expect(wrapper.text()).toContain('1 projeto encontrado')
     expect(listProjectKanban).toHaveBeenCalledWith({ search: undefined, client_id: undefined, status: 'ATIVO' })
+  })
+
+  it('abre o detalhe do projeto em modal ao clicar no card', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[data-test="kanban-card"] .kanban-card-link').trigger('click')
+
+    expect(document.body.querySelector('.modal-title')?.textContent).toContain('Portal Alpha')
+    expect(document.body.textContent).toContain('Empresa ABC')
+    expect(document.body.textContent).toContain('Planejamento')
+
+    await new DOMWrapper(document.body.querySelector('.modal .btn-close')).trigger('click')
+    expect(document.body.querySelector('.modal-title')).toBeNull()
   })
 
   it('permite visualizar sem projects.move, mas desabilita drag', async () => {

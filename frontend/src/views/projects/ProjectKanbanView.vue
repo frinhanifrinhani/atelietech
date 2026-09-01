@@ -8,6 +8,7 @@ import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { listClients } from '@/services/clientService'
 import { listProjectKanban, moveProject } from '@/services/projectService'
 import { useAuthStore } from '@/stores/auth'
+import { formatDate } from '@/utils/dateUtils'
 
 const auth = useAuthStore()
 
@@ -21,6 +22,7 @@ const draggedProject = ref(null)
 const draggedFromStageId = ref(null)
 const movingProjectIds = ref(new Set())
 const pendingMove = ref(null)
+const selectedProject = ref(null)
 const showJustificationModal = ref(false)
 const justification = ref('')
 const justificationError = ref('')
@@ -78,6 +80,10 @@ function scheduleLoad() {
 
 function statusLabel(status) {
   return status?.name || status?.slug || 'Nao informado'
+}
+
+function openProjectDetail(project) {
+  selectedProject.value = project
 }
 
 function isMoving(projectId) {
@@ -234,7 +240,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(debounceTimer)
 })
 
-defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, filters, stages, startDrag })
+defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, filters, openProjectDetail, stages, startDrag })
 </script>
 
 <template>
@@ -317,18 +323,57 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
             @dragstart="startDrag(project, stage.id)"
             @dragend="clearDrag"
           >
-            <RouterLink class="kanban-card-link" :to="`/projects/${project.id}`">
+            <button type="button" class="kanban-card-link kanban-card-button" @click="openProjectDetail(project)">
               <span class="kanban-card-title">{{ project.name }}</span>
               <span class="kanban-card-client">{{ project.client?.company_name || 'Cliente nao informado' }}</span>
               <span class="kanban-card-meta">Iteracao {{ project.iteration_number || 1 }}</span>
               <StatusBadge :active="project.status?.slug === 'ATIVO'" :label="statusLabel(project.status)" />
-            </RouterLink>
+            </button>
             <span v-if="isMoving(project.id)" class="kanban-card-loading">Movendo...</span>
           </article>
         </div>
       </section>
     </div>
   </section>
+
+  <Teleport to="body">
+    <div v-if="selectedProject" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+      <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <div class="text-muted-strong small mb-1">Projeto</div>
+              <h2 class="modal-title fs-5">{{ selectedProject.name }}</h2>
+            </div>
+            <button type="button" class="btn-close" aria-label="Fechar" @click="selectedProject = null"></button>
+          </div>
+          <div class="modal-body">
+            <section class="entity-detail">
+              <div class="entity-summary">
+                <div class="d-flex flex-wrap gap-2">
+                  <StatusBadge :active="selectedProject.status?.slug === 'ATIVO'" :label="statusLabel(selectedProject.status)" />
+                  <span>{{ selectedProject.current_process_stage?.name || 'Etapa nao informada' }}</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                  <RouterLink class="btn btn-outline-primary btn-sm" :to="`/projects/${selectedProject.id}`">Abrir detalhe</RouterLink>
+                </div>
+              </div>
+              <div class="detail-grid">
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Cliente</div><div>{{ selectedProject.client?.company_name || 'Cliente nao informado' }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Status</div><div>{{ statusLabel(selectedProject.status) }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Etapa atual</div><div>{{ selectedProject.current_process_stage?.name || 'Nao informado' }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedProject.iteration_number || 1 }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Criado em</div><div>{{ formatDate(selectedProject.created_at, '-') }}</div></div>
+                <div class="detail-item"><div class="text-muted-strong small mb-1">Atualizado em</div><div>{{ formatDate(selectedProject.updated_at, '-') }}</div></div>
+                <div class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedProject.description || 'Nao informado' }}</div></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="selectedProject" class="modal-backdrop fade show"></div>
+  </Teleport>
 
   <div v-if="showJustificationModal" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
     <div class="modal-dialog modal-dialog-centered">
