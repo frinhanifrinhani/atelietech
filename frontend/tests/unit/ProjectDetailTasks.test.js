@@ -204,7 +204,7 @@ describe('ProjectDetailView tasks', () => {
     await detailResponsible.trigger('blur')
     expect(document.body.querySelector('#task_detail_responsible')?.value).toBe('')
     expect([...document.body.querySelectorAll('.assignee-autocomplete .rule-badge')].some((badge) => badge.textContent.includes('Dev'))).toBe(true)
-    await new DOMWrapper([...document.body.querySelectorAll('button')].find((button) => button.textContent === 'Adicionar responsavel')).trigger('click')
+    await new DOMWrapper([...document.body.querySelectorAll('button')].find((button) => button.textContent === 'Adicionar responsável')).trigger('click')
     await flushPromises()
 
     expect(assignTaskResponsible).toHaveBeenCalledWith(20, 7)
@@ -217,7 +217,7 @@ describe('ProjectDetailView tasks', () => {
     await detailCollaborator.setValue('QA')
     await detailCollaborator.trigger('keydown', { key: ',' })
     expect(document.body.querySelector('#task_detail_collaborator')?.value).toBe('')
-    await new DOMWrapper([...document.body.querySelectorAll('button')].find((button) => button.textContent === 'Adicionar')).trigger('click')
+    await new DOMWrapper([...document.body.querySelectorAll('button')].find((button) => button.textContent === 'Adicionar colaborador(es)')).trigger('click')
     await flushPromises()
 
     expect(addTaskCollaborator).toHaveBeenCalledWith(20, 8)

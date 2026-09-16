@@ -94,6 +94,7 @@ const detailResponsiblePreview = computed(() => activeUsers.value.find((user) =>
 const detailCollaboratorPreviews = computed(() => assignmentForm.collaborator_preview_ids
   .map((userId) => activeUsers.value.find((user) => user.id === Number(userId)))
   .filter(Boolean))
+const responsibleActionLabel = computed(() => (selectedTask.value?.responsible ? 'Alterar responsável' : 'Adicionar responsável'))
 const groupedMovements = computed(() => {
   const groups = new Map()
 
@@ -925,7 +926,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                       </datalist>
                     </div>
                     <div class="task-assignment-action">
-                      <button type="button" class="btn btn-outline-primary task-assignment-button" @click="saveResponsible">Adicionar responsavel</button>
+                      <button type="button" class="btn btn-outline-primary task-assignment-button" @click="saveResponsible">{{ responsibleActionLabel }}</button>
                     </div>
                     <div class="task-assignment-field">
                       <label for="task_detail_collaborator" class="form-label">Colaborador</label>
@@ -952,7 +953,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                       </datalist>
                     </div>
                     <div class="task-assignment-action">
-                      <button type="button" class="btn btn-outline-primary task-assignment-button" @click="addCollaboratorToSelectedTask">Adicionar</button>
+                      <button type="button" class="btn btn-outline-primary task-assignment-button" @click="addCollaboratorToSelectedTask">Adicionar colaborador(es)</button>
                     </div>
                   </div>
                 </div>

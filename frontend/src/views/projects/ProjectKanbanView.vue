@@ -3,12 +3,12 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import ProjectForm from '@/components/ProjectForm.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { listClients } from '@/services/clientService'
-import { listProjectKanban, moveProject } from '@/services/projectService'
+import { listProjectKanban, moveProject, updateProject } from '@/services/projectService'
 import { useAuthStore } from '@/stores/auth'
-import { formatDate } from '@/utils/dateUtils'
 
 const auth = useAuthStore()
 
@@ -23,6 +23,9 @@ const draggedFromStageId = ref(null)
 const movingProjectIds = ref(new Set())
 const pendingMove = ref(null)
 const selectedProject = ref(null)
+const savingProject = ref(false)
+const projectFormMessage = ref('')
+const projectFormErrors = ref({})
 const showJustificationModal = ref(false)
 const justification = ref('')
 const justificationError = ref('')
@@ -84,6 +87,41 @@ function statusLabel(status) {
 
 function openProjectDetail(project) {
   selectedProject.value = project
+  projectFormMessage.value = ''
+  projectFormErrors.value = {}
+}
+
+function closeProjectModal() {
+  selectedProject.value = null
+  projectFormMessage.value = ''
+  projectFormErrors.value = {}
+}
+
+function replaceProjectInStages(updatedProject) {
+  stages.value = stages.value.map((stage) => ({
+    ...stage,
+    projects: stage.projects.map((project) => (project.id === updatedProject.id ? updatedProject : project)),
+  }))
+}
+
+async function saveSelectedProject(payload) {
+  if (!selectedProject.value) return
+
+  savingProject.value = true
+  projectFormMessage.value = ''
+  projectFormErrors.value = {}
+
+  try {
+    const updatedProject = await updateProject(selectedProject.value.id, payload)
+    replaceProjectInStages(updatedProject)
+    selectedProject.value = null
+    success.value = 'Projeto atualizado com sucesso.'
+  } catch (error) {
+    projectFormMessage.value = extractErrorMessage(error, 'Nao foi possivel atualizar o projeto.')
+    projectFormErrors.value = extractValidationErrors(error)
+  } finally {
+    savingProject.value = false
+  }
 }
 
 function isMoving(projectId) {
@@ -240,7 +278,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(debounceTimer)
 })
 
-defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, filters, openProjectDetail, stages, startDrag })
+defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, filters, openProjectDetail, saveSelectedProject, stages, startDrag })
 </script>
 
 <template>
@@ -345,29 +383,21 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
               <div class="text-muted-strong small mb-1">Projeto</div>
               <h2 class="modal-title fs-5">{{ selectedProject.name }}</h2>
             </div>
-            <button type="button" class="btn-close" aria-label="Fechar" @click="selectedProject = null"></button>
+            <button type="button" class="btn-close" aria-label="Fechar" @click="closeProjectModal"></button>
           </div>
           <div class="modal-body">
-            <section class="entity-detail">
-              <div class="entity-summary">
-                <div class="d-flex flex-wrap gap-2">
-                  <StatusBadge :active="selectedProject.status?.slug === 'ATIVO'" :label="statusLabel(selectedProject.status)" />
-                  <span>{{ selectedProject.current_process_stage?.name || 'Etapa nao informada' }}</span>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                  <RouterLink class="btn btn-outline-primary btn-sm" :to="`/projects/${selectedProject.id}`">Abrir detalhe</RouterLink>
-                </div>
-              </div>
-              <div class="detail-grid">
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Cliente</div><div>{{ selectedProject.client?.company_name || 'Cliente nao informado' }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Status</div><div>{{ statusLabel(selectedProject.status) }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Etapa atual</div><div>{{ selectedProject.current_process_stage?.name || 'Nao informado' }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedProject.iteration_number || 1 }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Criado em</div><div>{{ formatDate(selectedProject.created_at, '-') }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Atualizado em</div><div>{{ formatDate(selectedProject.updated_at, '-') }}</div></div>
-                <div class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedProject.description || 'Nao informado' }}</div></div>
-              </div>
-            </section>
+            <ProjectForm
+              mode="edit"
+              :clients="clients"
+              :initial-value="selectedProject"
+              :loading="savingProject"
+              :errors="projectFormErrors"
+              :message="projectFormMessage"
+              :cancel-to="null"
+              :show-header="false"
+              @submit="saveSelectedProject"
+              @cancel="closeProjectModal"
+            />
           </div>
         </div>
       </div>

@@ -207,7 +207,7 @@ function submit() {
               @keydown="formatCollaboratorOnComma"
               @keydown.enter.prevent="addCollaborator"
             />
-            <button type="button" class="btn btn-outline-primary" @click="addCollaborator">Adicionar</button>
+            <button type="button" class="btn btn-outline-primary" @click="addCollaborator">Adicionar colaborador(es)</button>
           </div>
           <datalist id="task_collaborator_options">
             <option v-for="user in collaboratorOptions" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option>

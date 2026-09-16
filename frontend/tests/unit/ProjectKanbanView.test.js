@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProjectKanbanView from '@/views/projects/ProjectKanbanView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { listClients } from '@/services/clientService'
-import { listProjectKanban, moveProject } from '@/services/projectService'
+import { listProjectKanban, moveProject, updateProject } from '@/services/projectService'
 
 vi.mock('@/services/clientService', () => ({
   listClients: vi.fn(),
@@ -13,6 +13,7 @@ vi.mock('@/services/clientService', () => ({
 vi.mock('@/services/projectService', () => ({
   listProjectKanban: vi.fn(),
   moveProject: vi.fn(),
+  updateProject: vi.fn(),
 }))
 
 vi.mock('@/services/api', () => ({
@@ -85,6 +86,7 @@ describe('ProjectKanbanView', () => {
     vi.clearAllMocks()
     listClients.mockResolvedValue({ data: [{ id: 4, company_name: 'Empresa ABC' }] })
     listProjectKanban.mockResolvedValue(stagesPayload())
+    updateProject.mockResolvedValue(projectPayload({ id: 10, name: 'Portal Alpha Editado' }))
   })
 
   afterEach(() => {
@@ -106,17 +108,27 @@ describe('ProjectKanbanView', () => {
     expect(listProjectKanban).toHaveBeenCalledWith({ search: undefined, client_id: undefined, status: 'ATIVO' })
   })
 
-  it('abre o detalhe do projeto em modal ao clicar no card', async () => {
+  it('abre o projeto em modal editavel ao clicar no card', async () => {
     const wrapper = mountView()
     await flushPromises()
 
     await wrapper.find('[data-test="kanban-card"] .kanban-card-link').trigger('click')
 
     expect(document.body.querySelector('.modal-title')?.textContent).toContain('Portal Alpha')
-    expect(document.body.textContent).toContain('Empresa ABC')
-    expect(document.body.textContent).toContain('Planejamento')
+    expect(document.body.querySelector('#project_name')?.value).toBe('Portal Alpha')
+    expect(document.body.querySelector('#project_client_id')?.value).toBe('4')
 
-    await new DOMWrapper(document.body.querySelector('.modal .btn-close')).trigger('click')
+    await new DOMWrapper(document.body.querySelector('#project_name')).setValue('Portal Alpha Editado')
+    await new DOMWrapper(document.body.querySelector('form')).trigger('submit')
+    await flushPromises()
+
+    expect(updateProject).toHaveBeenCalledWith(10, {
+      client_id: 4,
+      name: 'Portal Alpha Editado',
+      description: 'Projeto de teste',
+    })
+    expect(wrapper.text()).toContain('Portal Alpha Editado')
+    expect(wrapper.text()).toContain('Projeto atualizado com sucesso.')
     expect(document.body.querySelector('.modal-title')).toBeNull()
   })
 
