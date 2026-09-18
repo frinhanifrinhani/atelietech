@@ -128,7 +128,7 @@ Campos aceitos:
 
 O backend preenche automaticamente:
 
-- `task_code`
+- `task_code`, no formato `TASK-000001`, gerado por sequence PostgreSQL `atelie_task_code_seq` em producao e por contador transacional equivalente em testes/ambientes sem PostgreSQL; lacunas numericas sao aceitas, pois o requisito e unicidade concorrente e nao numeracao sem buracos
 - `process_stage_id = projects.current_process_stage_id`
 - `iteration_number = projects.iteration_number`
 - `current_workflow_stage_id = raia ativa inicial`
@@ -288,6 +288,30 @@ Nao existe tabela Kanban de tarefas.
 
 ## Frontend
 
+### Ajustes de criacao e edicao direta (2026-09-18)
+
+`TaskForm.vue` permite selecionar zero ou mais anexos com `attachments.upload`.
+Os arquivos permanecem apenas na memoria do formulario e podem ser removidos sem DELETE.
+`ProjectDetailView.vue` cria a tarefa e envia cada arquivo pelo endpoint de anexos,
+usando o ID retornado. Falha na criacao preserva dados e arquivos e impede uploads.
+Falha parcial informa os arquivos afetados e mantem tarefa e anexos ja enviados.
+
+A modal de tarefa existente abre com titulo e descricao editaveis para `tasks.update`,
+sem botao intermediario Editar. Sem essa permissao, os dados permanecem somente leitura.
+Salvar fica visivel e desabilitado ate haver diferenca entre rascunho e valores originais.
+Descricao nula e vazia sao equivalentes na comparacao; o frontend nao remove espacos da descricao.
+Somente `title` e `description` sao enviados ao PATCH existente.
+
+Salvar mostra loading e impede envios duplicados. Sucesso atualiza os dados persistidos,
+card/lista e valores originais, limpa dirty e mantem a modal aberta. Erro preserva o rascunho.
+O X solicita confirmacao com Continuar editando ou Descartar alteracoes quando houver dirty.
+Backdrop e ESC continuam sem fechar a modal, conforme comportamento anterior.
+
+O rascunho e independente de `selectedTask`, anexos e subtarefas. Upload, exclusao de anexo,
+atribuicoes e operacoes de subtarefas nao salvam nem sobrescrevem titulo/descricao locais.
+Responsavel e colaboradores continuam usando `tasks.assign`; anexos e subtarefas mantem
+suas permissoes proprias. RN22, workflow, contratos backend e auditoria nao mudaram.
+
 O modulo foi integrado ao detalhe do Projeto.
 
 Tela:
@@ -411,3 +435,5 @@ Nao foram implementados:
 - labels;
 - estimativas;
 - sprints.
+
+

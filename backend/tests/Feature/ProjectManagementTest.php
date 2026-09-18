@@ -103,6 +103,66 @@ class ProjectManagementTest extends TestCase
             ->assertJsonValidationErrors('current_process_stage_id');
     }
 
+    public function test_project_creation_requires_active_not_deleted_client(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $activeClient = $this->createClient(['company_name' => 'Cliente Ativo']);
+        $inactiveClient = $this->createClient([
+            'company_name' => 'Cliente Inativo',
+            'status_id' => $this->clientStatusId(Status::CLIENT_INACTIVE),
+        ]);
+        $deletedClient = $this->createClient(['company_name' => 'Cliente Excluido']);
+        $deletedClient->delete();
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/v1/projects', $this->validPayload(['client_id' => $activeClient->id, 'name' => 'Projeto Ativo']))
+            ->assertCreated()
+            ->assertJsonPath('data.client.id', $activeClient->id);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/v1/projects', $this->validPayload(['client_id' => $inactiveClient->id, 'name' => 'Projeto Invalido']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('client_id')
+            ->assertJsonPath('errors.client_id.0', 'O cliente selecionado esta inativo e nao pode receber novos projetos.');
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/v1/projects', $this->validPayload(['client_id' => $deletedClient->id, 'name' => 'Projeto Excluido']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('client_id');
+    }
+
+    public function test_project_update_requires_active_client_but_preserves_existing_inactive_relationship(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $inactiveClient = $this->createClient([
+            'company_name' => 'Cliente Historico',
+            'status_id' => $this->clientStatusId(Status::CLIENT_INACTIVE),
+        ]);
+        $activeClient = $this->createClient(['company_name' => 'Cliente Novo Ativo']);
+        $inactiveTarget = $this->createClient([
+            'company_name' => 'Cliente Novo Inativo',
+            'status_id' => $this->clientStatusId(Status::CLIENT_INACTIVE),
+        ]);
+        $project = $this->createProject(['client_id' => $inactiveClient->id, 'name' => 'Projeto Historico']);
+
+        $this->assertSame($inactiveClient->id, $project->refresh()->client_id);
+        $this->assertSame(Status::CLIENT_INACTIVE, $project->client->status->slug);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/v1/projects/{$project->id}", ['name' => 'Projeto Historico Atualizado'])
+            ->assertOk()
+            ->assertJsonPath('data.client.id', $inactiveClient->id);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/v1/projects/{$project->id}", ['client_id' => $inactiveTarget->id, 'name' => 'Troca Invalida'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('client_id');
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/v1/projects/{$project->id}", ['client_id' => $activeClient->id, 'name' => 'Troca Valida'])
+            ->assertOk()
+            ->assertJsonPath('data.client.id', $activeClient->id);
+    }
     public function test_project_authorization_rules_are_enforced(): void
     {
         $client = $this->createClient();
@@ -114,7 +174,7 @@ class ProjectManagementTest extends TestCase
 
         $this->getJson('/v1/projects')->assertUnauthorized();
 
-        $this->actingAs($developer, 'sanctum')->getJson('/v1/projects')->assertForbidden();
+        $this->actingAs($developer, 'sanctum')->getJson('/v1/projects')->assertOk();
         $this->actingAs($manager, 'sanctum')->getJson('/v1/projects')->assertOk();
         $this->actingAs($developer, 'sanctum')->postJson('/v1/projects', $this->validPayload(['client_id' => $client->id]))->assertForbidden();
         $this->actingAs($developer, 'sanctum')->patchJson("/v1/projects/{$project->id}", ['name' => 'Sem Permissao'])->assertForbidden();
@@ -469,7 +529,7 @@ class ProjectManagementTest extends TestCase
         $deleted->delete();
 
         $this->getJson('/v1/projects/kanban')->assertUnauthorized();
-        $this->actingAs($developer, 'sanctum')->getJson('/v1/projects/kanban')->assertForbidden();
+        $this->actingAs($developer, 'sanctum')->getJson('/v1/projects/kanban')->assertOk();
 
         $response = $this->actingAs($admin, 'sanctum')
             ->getJson('/v1/projects/kanban')
@@ -556,6 +616,13 @@ class ProjectManagementTest extends TestCase
         ], $attributes));
     }
 
+    private function clientStatusId(string $slug): int
+    {
+        return (int) Status::query()
+            ->where('entity_type', Status::CLIENT)
+            ->where('slug', $slug)
+            ->value('id');
+    }
     private function projectStatusId(string $slug): int
     {
         return (int) Status::query()
@@ -564,3 +631,6 @@ class ProjectManagementTest extends TestCase
             ->value('id');
     }
 }
+
+
+

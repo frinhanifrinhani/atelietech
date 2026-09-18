@@ -1,5 +1,7 @@
 <script setup>
 defineProps({
+  cancelLabel: { type: String, default: 'Cancelar' },
+  confirmLabel: { type: String, default: 'Confirmar' },
   show: {
     type: Boolean,
     default: false,
@@ -35,11 +37,11 @@ defineEmits(['confirm', 'cancel'])
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline-secondary" :disabled="busy" @click="$emit('cancel')">
-              Cancelar
+              {{ cancelLabel }}
             </button>
             <button type="button" class="btn btn-danger" :disabled="busy" @click="$emit('confirm')">
               <span v-if="busy" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-              Confirmar
+              {{ confirmLabel }}
             </button>
           </div>
         </div>

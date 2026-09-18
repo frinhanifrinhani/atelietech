@@ -1,8 +1,11 @@
 <script setup>
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import ErrorAlert from './ErrorAlert.vue'
+import { ALLOWED_ATTACHMENT_EXTENSIONS } from '@/services/attachmentService'
+import { formatAttachmentSize, validateAttachment } from '@/utils/attachmentUtils'
 
 const props = defineProps({
+  canUploadAttachments: { type: Boolean, default: false },
   initialValue: {
     type: Object,
     default: () => ({}),
@@ -35,6 +38,20 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['submit', 'cancel'])
+const files = ref([])
+const fileMessage = ref('')
+const attachmentAccept = ALLOWED_ATTACHMENT_EXTENSIONS.map((extension) => `.${extension}`).join(',')
+
+function selectFiles(event) {
+  const errors = []
+  for (const file of event.target.files || []) {
+    const error = validateAttachment(file)
+    if (error) errors.push(`${file.name}: ${error}`)
+    else files.value.push(file)
+  }
+  fileMessage.value = errors.join(' ')
+  event.target.value = ''
+}
 
 const form = reactive({
   title: '',
@@ -48,9 +65,13 @@ const autocomplete = reactive({
 })
 
 const title = computed(() => (props.mode === 'create' ? 'Nova tarefa' : 'Editar tarefa'))
-const submitLabel = computed(() => (props.mode === 'create' ? 'Cadastrar' : 'Salvar alteracoes'))
+const submitLabel = computed(() => (props.mode === 'create' ? 'Criar tarefa' : 'Salvar alteracoes'))
 const activeUsers = computed(() => props.users.filter((user) => user.is_active))
-const collaboratorOptions = computed(() => activeUsers.value.filter((user) => user.id !== Number(form.responsible_user_id)))
+const responsiblePreview = computed(() => activeUsers.value.find((user) => user.id === Number(form.responsible_user_id)))
+const collaboratorOptions = computed(() => activeUsers.value.filter((user) => (
+  user.id !== Number(form.responsible_user_id)
+    && !form.collaborator_user_ids.some((userId) => Number(userId) === user.id)
+)))
 const selectedCollaborators = computed(() => form.collaborator_user_ids
   .map((userId) => activeUsers.value.find((user) => user.id === Number(userId)))
   .filter(Boolean))
@@ -79,9 +100,9 @@ watch(
     form.title = task?.title || ''
     form.description = task?.description || ''
     form.responsible_user_id = task?.responsible?.id || ''
-    autocomplete.responsible = userOptionLabel(task?.responsible)
-    autocomplete.collaborator = ''
     form.collaborator_user_ids = (task?.collaborators || []).map((user) => user.id)
+    autocomplete.responsible = ''
+    autocomplete.collaborator = ''
   },
   { immediate: true },
 )
@@ -90,19 +111,21 @@ watch(
   () => form.responsible_user_id,
   (responsibleId) => {
     const id = Number(responsibleId)
-    form.collaborator_user_ids = form.collaborator_user_ids.filter((userId) => userId !== id)
+    form.collaborator_user_ids = form.collaborator_user_ids.filter((userId) => Number(userId) !== id)
   },
 )
 
 function selectResponsible() {
-  if (!autocomplete.responsible.trim()) {
-    form.responsible_user_id = ''
-    return
-  }
+  if (!autocomplete.responsible.trim()) return
 
   const user = findUserByAutocomplete(autocomplete.responsible)
   form.responsible_user_id = user?.id || ''
-  if (user) autocomplete.responsible = userOptionLabel(user)
+  if (user) autocomplete.responsible = ''
+}
+
+function removeResponsible() {
+  form.responsible_user_id = ''
+  autocomplete.responsible = ''
 }
 
 function addCollaborator() {
@@ -129,6 +152,7 @@ function removeCollaborator(userId) {
 }
 
 function submit() {
+  if (props.loading) return
   selectResponsible()
   if (autocomplete.collaborator.trim()) addCollaborator()
 
@@ -142,7 +166,7 @@ function submit() {
     payload.collaborator_user_ids = form.collaborator_user_ids.map(Number)
   }
 
-  emit('submit', payload)
+  emit('submit', payload, props.canUploadAttachments ? [...files.value] : [])
 }
 </script>
 
@@ -168,59 +192,78 @@ function submit() {
 
         <div class="col-12">
           <label for="task_description" class="form-label">Descricao</label>
-          <textarea id="task_description" v-model.trim="form.description" class="form-control" :class="{ 'is-invalid': errors.description }" rows="4"></textarea>
+          <textarea id="task_description" v-model="form.description" class="form-control" :class="{ 'is-invalid': errors.description }" rows="4"></textarea>
           <div v-if="errors.description" class="invalid-feedback">{{ errors.description[0] }}</div>
         </div>
+      </div>
+    </div>
 
-        <div v-if="mode === 'create'" class="col-12 col-lg-6">
+    <div v-if="mode === 'create'" class="form-section">
+      <div class="section-heading">Atribuicoes iniciais</div>
+      <div class="task-assignment-panel task-assignment-panel--form">
+        <div class="task-assignment-field">
           <label for="task_responsible" class="form-label">Responsavel</label>
-          <input
-            id="task_responsible"
-            v-model="autocomplete.responsible"
-            type="text"
-            class="form-control"
-            :class="{ 'is-invalid': errors.responsible_user_id }"
-            list="task_responsible_options"
-            placeholder="Buscar responsavel..."
-            @input="selectResponsible"
-            @change="selectResponsible"
-            @blur="selectResponsible"
-          />
+          <div class="assignee-autocomplete" :class="{ 'is-invalid': errors.responsible_user_id }">
+            <span v-if="responsiblePreview" class="rule-badge">
+              {{ responsiblePreview.name }}
+              <button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeResponsible">Remover</button>
+            </span>
+            <input
+              id="task_responsible"
+              v-model="autocomplete.responsible"
+              type="text"
+              list="task_responsible_options"
+              placeholder="Digite para buscar"
+              @input="selectResponsible"
+              @change="selectResponsible"
+              @blur="selectResponsible"
+            />
+          </div>
           <datalist id="task_responsible_options">
             <option v-for="user in activeUsers" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option>
           </datalist>
-          <div v-if="errors.responsible_user_id" class="invalid-feedback">{{ errors.responsible_user_id[0] }}</div>
+          <div v-if="errors.responsible_user_id" class="invalid-feedback d-block">{{ errors.responsible_user_id[0] }}</div>
         </div>
 
-        <div v-if="mode === 'create'" class="col-12 col-lg-6">
-          <label for="task_collaborators" class="form-label">Colaboradores</label>
-          <div class="input-group">
-            <input
-              id="task_collaborators"
-              v-model="autocomplete.collaborator"
-              type="text"
-              class="form-control"
-              :class="{ 'is-invalid': errors.collaborator_user_ids }"
-              list="task_collaborator_options"
-              placeholder="Informe um ou mais colaboradores"
-              @input="addCollaborator"
-              @keydown="formatCollaboratorOnComma"
-              @keydown.enter.prevent="addCollaborator"
-            />
-            <button type="button" class="btn btn-outline-primary" @click="addCollaborator">Adicionar colaborador(es)</button>
-          </div>
-          <datalist id="task_collaborator_options">
-            <option v-for="user in collaboratorOptions" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option>
-          </datalist>
-          <div v-if="selectedCollaborators.length" class="d-flex flex-wrap gap-2 mt-2">
+        <div class="task-assignment-field">
+          <label for="task_collaborators" class="form-label">Colaborador</label>
+          <div class="assignee-autocomplete" :class="{ 'is-invalid': errors.collaborator_user_ids }">
             <span v-for="user in selectedCollaborators" :key="user.id" class="rule-badge">
               {{ user.name }}
               <button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaborator(user.id)">Remover</button>
             </span>
+            <input
+              id="task_collaborators"
+              v-model="autocomplete.collaborator"
+              type="text"
+              list="task_collaborator_options"
+              placeholder="Informe um ou mais colaboradores"
+              @input="addCollaborator"
+              @keydown="formatCollaboratorOnComma"
+              @change="addCollaborator"
+              @blur="addCollaborator"
+              @keydown.enter.prevent="addCollaborator"
+            />
           </div>
-          <div v-if="errors.collaborator_user_ids" class="invalid-feedback">{{ errors.collaborator_user_ids[0] }}</div>
+          <datalist id="task_collaborator_options">
+            <option v-for="user in collaboratorOptions" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option>
+          </datalist>
+          <div v-if="errors.collaborator_user_ids" class="invalid-feedback d-block">{{ errors.collaborator_user_ids[0] }}</div>
         </div>
+
       </div>
+    </div>
+
+    <div v-if="mode === 'create' && canUploadAttachments" class="form-section">
+      <label for="task_create_attachments" class="form-label">Anexos</label>
+      <input id="task_create_attachments" type="file" multiple class="form-control" :accept="attachmentAccept" :disabled="loading" @change="selectFiles" />
+      <ErrorAlert :message="fileMessage" />
+      <ul v-if="files.length" class="list-unstyled attachment-list mt-3">
+        <li v-for="(file, index) in files" :key="index" class="attachment-item">
+          <div class="attachment-main"><div class="attachment-name">{{ file.name }}</div><small>{{ formatAttachmentSize(file.size) }}</small></div>
+          <button type="button" class="btn btn-sm btn-outline-danger" :disabled="loading" :aria-label="`Remover ${file.name}`" @click="files.splice(index, 1)">Remover</button>
+        </li>
+      </ul>
     </div>
 
     <div class="entity-form-actions">

@@ -62,6 +62,12 @@ class TaskResource extends JsonResource
                 'email' => $user->email,
                 'is_active' => $user->is_active,
             ])->values()->all(),
+            'subtasks_summary' => [
+                'total' => (int) ($this->subtasks_count ?? 0),
+                'completed' => (int) ($this->completed_subtasks_count ?? 0),
+                'pending' => (int) ($this->pending_subtasks_count ?? 0),
+                'cancelled' => (int) ($this->cancelled_subtasks_count ?? 0),
+            ],
             'created_by' => $this->createdBy ? [
                 'id' => $this->createdBy->id,
                 'name' => $this->createdBy->name,
@@ -75,3 +81,6 @@ class TaskResource extends JsonResource
         ];
     }
 }
+
+
+

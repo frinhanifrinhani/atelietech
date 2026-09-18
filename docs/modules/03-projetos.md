@@ -138,7 +138,7 @@ DELETE /v1/projects/{project}
 
 Permissoes:
 
-- `projects.view`: listagem, detalhe e historico
+- `projects.view`: listagem, detalhe, historico e Kanban de Projetos
 - `projects.create`: cadastro
 - `projects.update`: edicao cadastral
 - `projects.move`: movimentacao de etapa
@@ -153,11 +153,18 @@ Permissoes:
 Cadastro:
 
 - recebe `client_id`, `name` e `description`;
+- exige que o Cliente selecionado exista, nao esteja removido logicamente e esteja com status `CLIENT / ATIVO`;
 - nao aceita `status_id`, `current_process_stage_id` nem `iteration_number`;
 - define `PROJECT / ATIVO`;
 - define `iteration_number = 1`;
 - seleciona a primeira etapa ativa por `sort_order, id`;
 - registra movimento inicial e auditoria.
+
+Edicao cadastral:
+
+- permite alterar `name`, `description` e `client_id`;
+- novo `client_id`, quando enviado, deve apontar para Cliente `CLIENT / ATIVO`;
+- Cliente inativo ja vinculado permanece visivel no historico/detalhe e nao inativa nem remove Projetos existentes.
 
 Movimentacao:
 
@@ -218,3 +225,5 @@ Frontend:
 - Tarefas;
 - Subtarefas;
 - Anexos.
+
+

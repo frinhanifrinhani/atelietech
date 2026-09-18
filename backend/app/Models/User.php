@@ -51,6 +51,11 @@ class User extends Authenticatable
             ->withPivot(['added_by_user_id', 'added_at', 'created_at']);
     }
 
+    public function uploadedAttachments(): HasMany
+    {
+        return $this->hasMany(Attachment::class, 'uploaded_by_user_id');
+    }
+
     public function hasPermission(string $permission): bool
     {
         if (! $this->relationLoaded('role')) {

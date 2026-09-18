@@ -388,7 +388,6 @@ php artisan migrate
 php artisan db:seed --class=ProcessStageSeeder
 php artisan test --filter=ProcessStageManagementTest --do-not-cache-result
 php artisan test --do-not-cache-result
-php artisan route:list --path=api
 php artisan route:list --path=v1
 ```
 
@@ -404,4 +403,5 @@ npm run build
 - A movimentacao direta de Projetos substitui a entidade intermediaria removida.
 - Tarefas, Subtarefas e Anexos nao foram implementados.
 - O bloqueio de inativacao considera Projetos `PROJECT / ATIVO` posicionados na etapa.
+
 

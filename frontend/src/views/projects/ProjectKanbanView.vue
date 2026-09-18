@@ -40,12 +40,20 @@ const filters = reactive({
 const hasStages = computed(() => stages.value.length > 0)
 const totalProjects = computed(() => stages.value.reduce((total, stage) => total + stage.projects.length, 0))
 const canMove = computed(() => auth.hasPermission('projects.move'))
+const projectFormClients = computed(() => {
+  const currentClient = selectedProject.value?.client
+  if (!currentClient || clients.value.some((client) => client.id === currentClient.id)) {
+    return clients.value
+  }
+
+  return [currentClient, ...clients.value]
+})
 
 async function loadClients() {
   loadingClients.value = true
 
   try {
-    const response = await listClients({ per_page: 50, sort: 'company_name', direction: 'asc' })
+    const response = await listClients({ per_page: 50, status: 'ATIVO', sort: 'company_name', direction: 'asc' })
     clients.value = response.data || []
   } catch {
     clients.value = []
@@ -388,7 +396,7 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
           <div class="modal-body">
             <ProjectForm
               mode="edit"
-              :clients="clients"
+              :clients="projectFormClients"
               :initial-value="selectedProject"
               :loading="savingProject"
               :errors="projectFormErrors"
@@ -429,3 +437,5 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
   </div>
   <div v-if="showJustificationModal" class="modal-backdrop fade show"></div>
 </template>
+
+

@@ -6,7 +6,15 @@ import ErrorAlert from '@/components/ErrorAlert.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import SubtaskForm from '@/components/SubtaskForm.vue'
 import TaskForm from '@/components/TaskForm.vue'
+import {
+  ALLOWED_ATTACHMENT_EXTENSIONS,
+  deleteAttachment,
+  downloadAttachment,
+  listTaskAttachments,
+  uploadTaskAttachment,
+} from '@/services/attachmentService'
 import { extractErrorMessage } from '@/services/api'
 import { listProcessStages } from '@/services/processStageService'
 import {
@@ -30,9 +38,23 @@ import {
   removeTaskResponsible,
   updateTask,
 } from '@/services/taskService'
+import {
+  addSubtaskCollaborator,
+  assignSubtaskResponsible,
+  cancelSubtask,
+  completeSubtask,
+  createSubtask,
+  deleteSubtask,
+  listTaskSubtasks,
+  removeSubtaskCollaborator,
+  removeSubtaskResponsible,
+  reopenSubtask,
+  updateSubtask,
+} from '@/services/subtaskService'
 import { listUsers } from '@/services/userService'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/dateUtils'
+import { validateAttachment } from '@/utils/attachmentUtils'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -55,8 +77,16 @@ const loadingTasks = ref(false)
 const taskMessage = ref('')
 const taskSuccess = ref('')
 const showTaskForm = ref(false)
-const editingTask = ref(null)
 const selectedTask = ref(null)
+const taskDraft = reactive({ title: '', description: '' })
+const taskOriginal = reactive({ title: '', description: '' })
+const taskDirty = computed(() => taskDraft.title !== taskOriginal.title || taskDraft.description !== taskOriginal.description)
+const savingTaskDetails = ref(false)
+const detailMessage = ref('')
+const detailErrors = ref({})
+const detailSuccess = ref('')
+const confirmDiscardTask = ref(false)
+const taskUploadWarning = ref('')
 const taskViewMode = ref('kanban')
 const draggedTask = ref(null)
 const draggedFromWorkflowStageId = ref(null)
@@ -65,6 +95,32 @@ const savingTask = ref(false)
 const taskErrors = ref({})
 const taskFormMessage = ref('')
 const confirmTask = ref(null)
+const subtasks = ref([])
+const loadingSubtasks = ref(false)
+const subtaskMessage = ref('')
+const subtaskSuccess = ref('')
+const showSubtaskForm = ref(false)
+const editingSubtask = ref(null)
+const savingSubtask = ref(false)
+const subtaskErrors = ref({})
+const subtaskFormMessage = ref('')
+const confirmSubtask = ref(null)
+const subtaskBusyIds = ref(new Set())
+const attachments = ref([])
+const loadingAttachments = ref(false)
+const attachmentMessage = ref('')
+const attachmentSuccess = ref('')
+const attachmentFile = ref(null)
+const uploadingAttachment = ref(false)
+const downloadingAttachmentIds = ref(new Set())
+const confirmAttachment = ref(null)
+const subtaskAssignmentForm = reactive({
+  subtask_id: '',
+  responsible_user_id: '',
+  responsible_query: '',
+  collaborator_query: '',
+  collaborator_preview_ids: [],
+})
 const assignmentForm = reactive({
   responsible_user_id: '',
   collaborator_user_id: '',
@@ -81,8 +137,8 @@ const moveForm = reactive({
 const isActive = computed(() => project.value?.status?.slug === 'ATIVO')
 const canToggleStatus = computed(() => ['ATIVO', 'INATIVO'].includes(project.value?.status?.slug))
 const statusLabel = computed(() => project.value?.status?.name || project.value?.status?.slug || 'Nao informado')
-const taskFormMode = computed(() => (editingTask.value ? 'edit' : 'create'))
-const taskFormTitle = computed(() => (taskFormMode.value === 'create' ? 'Nova tarefa' : 'Editar tarefa'))
+const taskFormMode = 'create'
+const taskFormTitle = 'Nova tarefa'
 const canMoveTasks = computed(() => auth.hasPermission('tasks.move'))
 const allTasks = computed(() => taskStages.value.flatMap((stage) => stage.tasks || []))
 const activeUsers = computed(() => users.value.filter((user) => user.is_active))
@@ -95,6 +151,25 @@ const detailCollaboratorPreviews = computed(() => assignmentForm.collaborator_pr
   .map((userId) => activeUsers.value.find((user) => user.id === Number(userId)))
   .filter(Boolean))
 const responsibleActionLabel = computed(() => (selectedTask.value?.responsible ? 'Alterar responsável' : 'Adicionar responsável'))
+const subtaskFormMode = computed(() => (editingSubtask.value ? 'edit' : 'create'))
+const subtaskFormTitle = computed(() => (editingSubtask.value ? 'Editar subtarefa' : 'Nova subtarefa'))
+const subtaskCounts = computed(() => ({
+  total: subtasks.value.length,
+  completed: subtasks.value.filter((subtask) => subtask.status?.slug === 'CONCLUIDA').length,
+  pending: subtasks.value.filter((subtask) => subtask.status?.slug === 'PENDENTE').length,
+  cancelled: subtasks.value.filter((subtask) => subtask.status?.slug === 'CANCELADA').length,
+}))
+const selectedSubtaskAssignment = computed(() => subtasks.value.find((subtask) => subtask.id === Number(subtaskAssignmentForm.subtask_id)))
+const subtaskResponsiblePreview = computed(() => activeUsers.value.find((user) => user.id === Number(subtaskAssignmentForm.responsible_user_id)))
+const subtaskCollaboratorOptions = computed(() => activeUsers.value.filter((user) => (
+  user.id !== Number(subtaskAssignmentForm.responsible_user_id)
+    && !selectedSubtaskAssignment.value?.collaborators?.some((collaborator) => collaborator.id === user.id)
+)))
+const subtaskCollaboratorPreviews = computed(() => subtaskAssignmentForm.collaborator_preview_ids
+  .map((userId) => activeUsers.value.find((user) => user.id === Number(userId)))
+  .filter(Boolean))
+const attachmentAccept = computed(() => ALLOWED_ATTACHMENT_EXTENSIONS.map((extension) => `.${extension}`).join(','))
+const confirmAttachmentMessage = computed(() => `Deseja excluir o anexo "${confirmAttachment.value?.original_name || ''}"? O arquivo deixara de ficar disponivel no sistema.`)
 const groupedMovements = computed(() => {
   const groups = new Map()
 
@@ -262,42 +337,38 @@ async function confirm() {
 }
 
 function openCreateTaskForm() {
-  editingTask.value = null
-  taskErrors.value = {}
-  taskFormMessage.value = ''
-  showTaskForm.value = true
-}
-
-function openEditTaskForm(task) {
-  editingTask.value = task
   taskErrors.value = {}
   taskFormMessage.value = ''
   showTaskForm.value = true
 }
 
 function closeTaskForm() {
-  editingTask.value = null
   taskErrors.value = {}
   taskFormMessage.value = ''
   showTaskForm.value = false
 }
 
-async function submitTask(payload) {
-  if (!project.value) return
+async function submitTask(payload, files = []) {
+  if (!project.value || savingTask.value) return
 
   savingTask.value = true
   taskErrors.value = {}
   taskFormMessage.value = ''
   taskSuccess.value = ''
+  taskUploadWarning.value = ''
 
   try {
-    if (editingTask.value) {
-      await updateTask(editingTask.value.id, payload)
-      taskSuccess.value = 'Tarefa atualizada com sucesso.'
-    } else {
-      await createTask({ ...payload, project_id: project.value.id })
-      taskSuccess.value = 'Tarefa cadastrada com sucesso.'
+    const created = await createTask({ ...payload, project_id: project.value.id })
+    const failed = []
+    for (const file of auth.hasPermission('attachments.upload') ? files : []) {
+      try {
+        await uploadTaskAttachment(created.id, file)
+      } catch (error) {
+        failed.push(`${file.name}: ${extractErrorMessage(error, 'Falha no envio.')}`)
+      }
     }
+    taskSuccess.value = 'Tarefa criada com sucesso.'
+    if (failed.length) taskUploadWarning.value = `A tarefa foi criada, mas alguns anexos nao puderam ser enviados: ${failed.join('; ')}`
     closeTaskForm()
     await loadTasks()
   } catch (error) {
@@ -505,11 +576,141 @@ async function removeCollaboratorFromSelectedTask(userId) {
 
 function openTaskDetail(task) {
   selectedTask.value = task
+  Object.assign(taskOriginal, { title: task.title, description: task.description ?? '' })
+  Object.assign(taskDraft, taskOriginal)
+  detailMessage.value = ''
+  detailErrors.value = {}
+  detailSuccess.value = ''
+  confirmDiscardTask.value = false
+  subtasks.value = []
+  attachments.value = []
+  subtaskMessage.value = ''
+  subtaskSuccess.value = ''
+  attachmentMessage.value = ''
+  attachmentSuccess.value = ''
+  attachmentFile.value = null
+  closeSubtaskForm()
+  closeSubtaskAssignment()
+  loadAttachments(task.id)
+  loadSubtasks(task.id)
   assignmentForm.responsible_user_id = ''
   assignmentForm.responsible_query = ''
   assignmentForm.collaborator_user_id = ''
   assignmentForm.collaborator_query = ''
   assignmentForm.collaborator_preview_ids = []
+}
+
+function closeTaskDetail() {
+  if (savingTaskDetails.value) return
+  if (taskDirty.value) confirmDiscardTask.value = true
+  else selectedTask.value = null
+}
+
+function discardTaskChanges() {
+  confirmDiscardTask.value = false
+  selectedTask.value = null
+}
+
+async function saveTaskDetails() {
+  if (!selectedTask.value || !auth.hasPermission('tasks.update') || !taskDirty.value || savingTaskDetails.value) return
+  savingTaskDetails.value = true
+  detailMessage.value = ''
+  detailErrors.value = {}
+  detailSuccess.value = ''
+  try {
+    const updated = await updateTask(selectedTask.value.id, { title: taskDraft.title, description: taskDraft.description })
+    // Merge only basic fields: independent actions may have updated assignments or subtasks.
+    const basic = { title: updated.title, description: updated.description, updated_at: updated.updated_at }
+    selectedTask.value = { ...selectedTask.value, ...basic }
+    const current = findTaskPosition(updated.id)
+    if (current) replaceTask({ ...current.stage.tasks[current.index], ...basic })
+    Object.assign(taskOriginal, { title: updated.title, description: updated.description ?? '' })
+    Object.assign(taskDraft, taskOriginal)
+    detailSuccess.value = 'Tarefa atualizada com sucesso.'
+  } catch (error) {
+    detailErrors.value = error.response?.data?.errors || {}
+    detailMessage.value = extractErrorMessage(error, 'Nao foi possivel salvar a tarefa.')
+  } finally {
+    savingTaskDetails.value = false
+  }
+}
+
+async function loadAttachments(taskId = selectedTask.value?.id) {
+  if (!taskId || !auth.hasPermission('attachments.view')) return
+
+  loadingAttachments.value = true
+  attachmentMessage.value = ''
+
+  try {
+    const response = await listTaskAttachments(taskId)
+    attachments.value = response.data || []
+  } catch (error) {
+    attachmentMessage.value = extractErrorMessage(error, 'Nao foi possivel carregar anexos.')
+  } finally {
+    loadingAttachments.value = false
+  }
+}
+
+function handleAttachmentFileChange(event) {
+  attachmentMessage.value = ''
+  attachmentSuccess.value = ''
+  attachmentFile.value = event.target.files?.[0] || null
+}
+
+function validateSelectedAttachment() {
+  attachmentMessage.value = validateAttachment(attachmentFile.value)
+  return !attachmentMessage.value
+}
+
+async function submitAttachment() {
+  if (!selectedTask.value || !validateSelectedAttachment()) return
+
+  uploadingAttachment.value = true
+  attachmentMessage.value = ''
+  attachmentSuccess.value = ''
+
+  try {
+    await uploadTaskAttachment(selectedTask.value.id, attachmentFile.value)
+    attachmentFile.value = null
+    const input = document.getElementById('task_attachment_file')
+    if (input) input.value = ''
+    attachmentSuccess.value = 'Anexo enviado com sucesso.'
+    await loadAttachments()
+  } catch (error) {
+    attachmentMessage.value = extractErrorMessage(error, 'Nao foi possivel enviar o anexo.')
+  } finally {
+    uploadingAttachment.value = false
+  }
+}
+
+function isDownloadingAttachment(id) {
+  return downloadingAttachmentIds.value.has(id)
+}
+
+async function downloadSelectedAttachment(attachment) {
+  const next = new Set(downloadingAttachmentIds.value)
+  next.add(attachment.id)
+  downloadingAttachmentIds.value = next
+  attachmentMessage.value = ''
+
+  try {
+    await downloadAttachment(attachment)
+  } catch (error) {
+    attachmentMessage.value = extractErrorMessage(error, 'Nao foi possivel baixar o anexo.')
+  } finally {
+    const remaining = new Set(downloadingAttachmentIds.value)
+    remaining.delete(attachment.id)
+    downloadingAttachmentIds.value = remaining
+  }
+}
+
+async function confirmDeleteAttachment() {
+  if (!confirmAttachment.value) return
+
+  await deleteAttachment(confirmAttachment.value.id)
+  attachmentSuccess.value = 'Anexo excluido com sucesso.'
+  confirmAttachment.value = null
+  await loadAttachments()
 }
 
 async function confirmDeleteTask() {
@@ -519,6 +720,192 @@ async function confirmDeleteTask() {
   taskSuccess.value = 'Tarefa excluida com sucesso.'
   confirmTask.value = null
   selectedTask.value = null
+  await loadTasks()
+}
+
+async function loadSubtasks(taskId = selectedTask.value?.id) {
+  if (!taskId || !auth.hasPermission('subtasks.view')) return
+
+  loadingSubtasks.value = true
+  subtaskMessage.value = ''
+  try {
+    const response = await listTaskSubtasks(taskId)
+    subtasks.value = response.data || []
+  } catch (error) {
+    subtaskMessage.value = extractErrorMessage(error, 'Nao foi possivel carregar subtarefas.')
+  } finally {
+    loadingSubtasks.value = false
+  }
+}
+
+function openCreateSubtaskForm() {
+  editingSubtask.value = null
+  subtaskErrors.value = {}
+  subtaskFormMessage.value = ''
+  showSubtaskForm.value = true
+}
+
+function openEditSubtaskForm(subtask) {
+  editingSubtask.value = subtask
+  subtaskErrors.value = {}
+  subtaskFormMessage.value = ''
+  showSubtaskForm.value = true
+}
+
+function closeSubtaskForm() {
+  editingSubtask.value = null
+  subtaskErrors.value = {}
+  subtaskFormMessage.value = ''
+  showSubtaskForm.value = false
+}
+
+function replaceSubtask(updatedSubtask) {
+  const index = subtasks.value.findIndex((subtask) => subtask.id === updatedSubtask.id)
+  if (index >= 0) subtasks.value.splice(index, 1, updatedSubtask)
+  selectedTask.value = { ...selectedTask.value, subtasks_summary: subtaskCounts.value }
+}
+
+async function submitSubtask(payload) {
+  if (!selectedTask.value) return
+
+  savingSubtask.value = true
+  subtaskErrors.value = {}
+  subtaskFormMessage.value = ''
+  subtaskSuccess.value = ''
+  try {
+    if (editingSubtask.value) {
+      replaceSubtask(await updateSubtask(editingSubtask.value.id, payload))
+      subtaskSuccess.value = 'Subtarefa atualizada com sucesso.'
+    } else {
+      subtasks.value.push(await createSubtask(selectedTask.value.id, payload))
+      selectedTask.value = { ...selectedTask.value, subtasks_summary: subtaskCounts.value }
+      subtaskSuccess.value = 'Subtarefa criada com sucesso.'
+    }
+    closeSubtaskForm()
+    await loadTasks()
+  } catch (error) {
+    subtaskErrors.value = error.response?.data?.errors || {}
+    subtaskFormMessage.value = Object.keys(subtaskErrors.value).length ? '' : extractErrorMessage(error)
+  } finally {
+    savingSubtask.value = false
+  }
+}
+
+function isSubtaskBusy(subtaskId) {
+  return subtaskBusyIds.value.has(subtaskId)
+}
+
+async function runSubtaskAction(subtask, action) {
+  const next = new Set(subtaskBusyIds.value)
+  next.add(subtask.id)
+  subtaskBusyIds.value = next
+  subtaskMessage.value = ''
+  subtaskSuccess.value = ''
+  try {
+    let updated = subtask
+    if (action === 'complete') {
+      updated = await completeSubtask(subtask.id)
+      subtaskSuccess.value = 'Subtarefa concluida.'
+    }
+    if (action === 'cancel') {
+      updated = await cancelSubtask(subtask.id)
+      subtaskSuccess.value = 'Subtarefa cancelada.'
+    }
+    if (action === 'reopen') {
+      updated = await reopenSubtask(subtask.id)
+      subtaskSuccess.value = 'Subtarefa reaberta.'
+    }
+    replaceSubtask(updated)
+    await loadTasks()
+  } catch (error) {
+    subtaskMessage.value = extractErrorMessage(error, 'Nao foi possivel atualizar a subtarefa.')
+  } finally {
+    const remaining = new Set(subtaskBusyIds.value)
+    remaining.delete(subtask.id)
+    subtaskBusyIds.value = remaining
+  }
+}
+
+async function confirmDeleteSubtask() {
+  if (!confirmSubtask.value) return
+
+  await deleteSubtask(confirmSubtask.value.id)
+  subtasks.value = subtasks.value.filter((subtask) => subtask.id !== confirmSubtask.value.id)
+  selectedTask.value = { ...selectedTask.value, subtasks_summary: subtaskCounts.value }
+  subtaskSuccess.value = 'Subtarefa excluida com sucesso.'
+  confirmSubtask.value = null
+  await loadTasks()
+}
+
+function openSubtaskAssignment(subtask) {
+  subtaskAssignmentForm.subtask_id = subtask.id
+  subtaskAssignmentForm.responsible_user_id = ''
+  subtaskAssignmentForm.responsible_query = ''
+  subtaskAssignmentForm.collaborator_query = ''
+  subtaskAssignmentForm.collaborator_preview_ids = []
+}
+
+function closeSubtaskAssignment() {
+  subtaskAssignmentForm.subtask_id = ''
+  subtaskAssignmentForm.responsible_user_id = ''
+  subtaskAssignmentForm.responsible_query = ''
+  subtaskAssignmentForm.collaborator_query = ''
+  subtaskAssignmentForm.collaborator_preview_ids = []
+}
+
+function selectSubtaskResponsible() {
+  if (!subtaskAssignmentForm.responsible_query.trim()) return
+  const user = findUserByAutocomplete(subtaskAssignmentForm.responsible_query)
+  subtaskAssignmentForm.responsible_user_id = user?.id || ''
+  if (user) subtaskAssignmentForm.responsible_query = ''
+}
+
+function syncSubtaskCollaboratorPreviews() {
+  const selectedIds = findUsersByAutocompleteList(subtaskAssignmentForm.collaborator_query, subtaskCollaboratorOptions.value).map((user) => user.id)
+  subtaskAssignmentForm.collaborator_preview_ids = [...subtaskAssignmentForm.collaborator_preview_ids, ...selectedIds].filter((userId, index, ids) => ids.indexOf(userId) === index)
+  if (selectedIds.length) subtaskAssignmentForm.collaborator_query = ''
+}
+
+function formatSubtaskCollaboratorOnComma(event) {
+  if (event.key !== ',') return
+  event.preventDefault()
+  syncSubtaskCollaboratorPreviews()
+}
+
+async function saveSubtaskResponsible() {
+  if (!selectedSubtaskAssignment.value) return
+  selectSubtaskResponsible()
+  if (!subtaskAssignmentForm.responsible_user_id) return
+  replaceSubtask(await assignSubtaskResponsible(selectedSubtaskAssignment.value.id, Number(subtaskAssignmentForm.responsible_user_id)))
+  subtaskSuccess.value = 'Responsavel atualizado.'
+  subtaskAssignmentForm.responsible_user_id = ''
+  subtaskAssignmentForm.responsible_query = ''
+  await loadTasks()
+}
+
+async function removeResponsibleFromSubtask(subtask) {
+  replaceSubtask(await removeSubtaskResponsible(subtask.id))
+  subtaskSuccess.value = 'Responsavel removido.'
+  await loadTasks()
+}
+
+async function addCollaboratorsToSubtask() {
+  if (!selectedSubtaskAssignment.value) return
+  syncSubtaskCollaboratorPreviews()
+  let updated = selectedSubtaskAssignment.value
+  for (const user of subtaskCollaboratorPreviews.value) {
+    updated = await addSubtaskCollaborator(updated.id, Number(user.id))
+  }
+  replaceSubtask(updated)
+  subtaskSuccess.value = 'Colaboradores atualizados.'
+  subtaskAssignmentForm.collaborator_preview_ids = []
+  subtaskAssignmentForm.collaborator_query = ''
+  await loadTasks()
+}
+
+async function removeCollaboratorFromSubtask(subtask, userId) {
+  replaceSubtask(await removeSubtaskCollaborator(subtask.id, userId))
+  subtaskSuccess.value = 'Colaborador removido.'
   await loadTasks()
 }
 
@@ -570,7 +957,7 @@ onMounted(async () => {
   await Promise.all([loadStages(), loadMovements(), loadUsers(), loadTasks()])
 })
 
-defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDetail, submitTask })
+defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDetail, submitTask, attachments, submitAttachment, downloadSelectedAttachment, confirmDeleteAttachment })
 </script>
 
 <template>
@@ -732,7 +1119,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </form>
   </section>
 
-  <section v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
+  <section id="tarefas" v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
     <div class="table-panel-header">
       <div>
         <div class="fw-semibold">Tarefas</div>
@@ -752,6 +1139,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
 
     <ErrorAlert :message="taskMessage" />
     <div v-if="taskSuccess" class="alert alert-success mx-3 mt-3">{{ taskSuccess }}</div>
+    <div v-if="taskUploadWarning" role="alert" class="alert alert-warning mx-3 mt-3">{{ taskUploadWarning }}</div>
 
     <Teleport to="body">
       <div v-if="showTaskForm" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
@@ -768,7 +1156,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               <TaskForm
                 class="task-form--modal"
                 :mode="taskFormMode"
-                :initial-value="editingTask || {}"
+                :can-upload-attachments="auth.hasPermission('attachments.upload')"
                 :users="users"
                 :loading="savingTask"
                 :errors="taskErrors"
@@ -812,7 +1200,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <button type="button" class="kanban-card-link kanban-card-button" @click="openTaskDetail(task)">
               <span class="kanban-card-title">{{ task.title }}</span>
               <span class="kanban-card-client">{{ task.responsible?.name || 'Sem responsavel' }}</span>
-              <span class="kanban-card-meta">{{ task.task_code }}</span>
+              <span class="kanban-card-meta">{{ task.task_code }}</span><span v-if="task.subtasks_summary?.total" class="kanban-card-meta">Subtarefas {{ task.subtasks_summary.completed }}/{{ task.subtasks_summary.total }}</span>
               <StatusBadge :active="task.status?.slug !== 'CANCELADA'" :label="task.status?.name || task.status?.slug" />
             </button>
             <span v-if="isMovingTask(task.id)" class="kanban-card-loading">Movendo...</span>
@@ -828,7 +1216,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <th>Tarefa</th>
             <th>Raia</th>
             <th>Status</th>
-            <th>Responsavel</th>
+            <th>Responsavel</th><th>Subtarefas</th>
             <th class="text-end">Acoes</th>
           </tr>
         </thead>
@@ -839,9 +1227,9 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             </td>
             <td data-label="Raia">{{ task.workflow_stage?.name || '-' }}</td>
             <td data-label="Status">{{ task.status?.name || '-' }}</td>
-            <td data-label="Responsavel">{{ task.responsible?.name || 'Sem responsavel' }}</td>
+            <td data-label="Responsavel">{{ task.responsible?.name || 'Sem responsavel' }}</td><td data-label="Subtarefas">{{ task.subtasks_summary?.total ? `${task.subtasks_summary.completed}/${task.subtasks_summary.total}` : '-' }}</td>
             <td data-label="Acoes" class="text-end">
-              <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-sm btn-outline-primary me-2" @click="openEditTaskForm(task)">Editar</button>
+              <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-sm btn-outline-primary me-2" @click="openTaskDetail(task)">Abrir</button>
               <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmTask = task">Excluir</button>
             </td>
           </tr>
@@ -859,7 +1247,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               <div class="text-muted-strong small mb-1">{{ selectedTask.task_code }}</div>
               <h2 class="modal-title fs-5">{{ selectedTask.title }}</h2>
             </div>
-            <button type="button" class="btn-close" @click="selectedTask = null"></button>
+            <button type="button" class="btn-close" aria-label="Fechar tarefa" :disabled="savingTaskDetails" @click="closeTaskDetail"></button>
           </div>
           <div class="modal-body">
             <section class="entity-detail task-detail-modal">
@@ -869,10 +1257,18 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                   <span>{{ selectedTask.workflow_stage?.name || 'Raia nao informada' }}</span>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                  <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-outline-primary btn-sm" @click="openEditTaskForm(selectedTask)">Editar</button>
                   <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
                 </div>
               </div>
+              <form v-if="auth.hasPermission('tasks.update')" class="task-basic-form mb-3" @submit.prevent="saveTaskDetails">
+                <ErrorAlert :message="detailMessage" :errors="detailErrors" />
+                <div v-if="detailSuccess" role="status" class="alert alert-success">{{ detailSuccess }}</div>
+                <label for="task_detail_title" class="form-label">Titulo</label>
+                <input id="task_detail_title" v-model.trim="taskDraft.title" class="form-control mb-3" maxlength="200" required :disabled="savingTaskDetails" />
+                <label for="task_detail_description" class="form-label">Descricao</label>
+                <textarea id="task_detail_description" v-model="taskDraft.description" class="form-control mb-3" rows="4" :disabled="savingTaskDetails"></textarea>
+                <button type="submit" class="btn btn-accent" :disabled="!taskDirty || savingTaskDetails">{{ savingTaskDetails ? 'Salvando...' : 'Salvar' }}</button>
+              </form>
               <div class="detail-grid">
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Projeto</div><div>{{ selectedTask.project?.name || project.name }}</div></div>
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedTask.iteration_number }}</div></div>
@@ -900,7 +1296,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Abertura</div><div>{{ formatDate(selectedTask.opened_at, '-') }}</div></div>
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Inicio</div><div>{{ formatDate(selectedTask.started_at, '-') }}</div></div>
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Conclusao</div><div>{{ formatDate(selectedTask.completed_at, '-') }}</div></div>
-                <div class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedTask.description || 'Nao informado' }}</div></div>
+                <div v-if="!auth.hasPermission('tasks.update')" class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedTask.description || 'Nao informado' }}</div></div>
                 <div v-if="auth.hasPermission('tasks.assign')" class="detail-item detail-item--wide">
                   <div class="task-assignment-panel">
                     <div class="task-assignment-field">
@@ -959,11 +1355,135 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                 </div>
               </div>
             </section>
+
+            <section v-if="auth.hasPermission('attachments.view') || auth.hasPermission('attachments.upload')" class="attachment-section mt-4">
+              <div class="table-panel-header px-0">
+                <div>
+                  <div class="fw-semibold">Anexos</div>
+                  <div class="small text-muted-strong">Arquivos privados vinculados a esta tarefa</div>
+                </div>
+              </div>
+              <ErrorAlert :message="attachmentMessage" />
+              <div v-if="attachmentSuccess" class="alert alert-success mt-3">{{ attachmentSuccess }}</div>
+
+              <form v-if="auth.hasPermission('attachments.upload')" class="attachment-upload" @submit.prevent="submitAttachment">
+                <div class="attachment-upload-field">
+                  <label for="task_attachment_file" class="form-label">Arquivo</label>
+                  <input
+                    id="task_attachment_file"
+                    type="file"
+                    class="form-control"
+                    :accept="attachmentAccept"
+                    :disabled="uploadingAttachment"
+                    @change="handleAttachmentFileChange"
+                  />
+                </div>
+                <button type="submit" class="btn btn-accent attachment-upload-button" :disabled="uploadingAttachment || !attachmentFile">
+                  <span v-if="uploadingAttachment" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                  Enviar
+                </button>
+              </form>
+
+              <div v-if="loadingAttachments" class="p-3"><LoadingSpinner label="Carregando anexos" /></div>
+              <div v-else-if="auth.hasPermission('attachments.view') && !attachments.length" class="kanban-empty-state text-start px-0">
+                <div class="fw-semibold mb-1">Nenhum anexo cadastrado.</div>
+              </div>
+              <div v-else-if="auth.hasPermission('attachments.view')" class="attachment-list">
+                <article v-for="attachment in attachments" :key="attachment.id" class="attachment-item">
+                  <div class="attachment-main">
+                    <div class="fw-semibold attachment-name">{{ attachment.original_name }}</div>
+                    <div class="small text-muted-strong">
+                      {{ attachment.size_formatted }} | {{ attachment.uploaded_by?.name || 'Usuario nao informado' }} | {{ formatDate(attachment.created_at, '-') }}
+                    </div>
+                  </div>
+                  <div class="attachment-actions">
+                    <button type="button" class="btn btn-sm btn-outline-primary" :disabled="isDownloadingAttachment(attachment.id)" @click="downloadSelectedAttachment(attachment)">
+                      <span v-if="isDownloadingAttachment(attachment.id)" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                      Baixar
+                    </button>
+                    <button v-if="auth.hasPermission('attachments.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmAttachment = attachment">Excluir</button>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <section v-if="auth.hasPermission('subtasks.view')" class="subtask-section mt-4">
+              <div class="table-panel-header px-0">
+                <div>
+                  <div class="fw-semibold">Subtarefas</div>
+                  <div class="small text-muted-strong">Total: {{ subtaskCounts.total }} | Concluidas: {{ subtaskCounts.completed }} | Pendentes: {{ subtaskCounts.pending }} | Canceladas: {{ subtaskCounts.cancelled }}</div>
+                </div>
+                <button v-if="auth.hasPermission('subtasks.create')" type="button" class="btn btn-accent btn-sm" @click="openCreateSubtaskForm">Nova subtarefa</button>
+              </div>
+              <ErrorAlert :message="subtaskMessage" />
+              <div v-if="subtaskSuccess" class="alert alert-success mt-3">{{ subtaskSuccess }}</div>
+              <div v-if="showSubtaskForm" class="subtask-form-panel">
+                <div class="fw-semibold mb-1">{{ subtaskFormTitle }}</div>
+                <div class="small text-muted-strong mb-3">A subtarefa fica vinculada somente a esta tarefa</div>
+                <SubtaskForm :mode="subtaskFormMode" :initial-value="editingSubtask || {}" :users="users" :loading="savingSubtask" :errors="subtaskErrors" :message="subtaskFormMessage" @submit="submitSubtask" @cancel="closeSubtaskForm" />
+              </div>
+              <div v-if="loadingSubtasks" class="p-3"><LoadingSpinner label="Carregando subtarefas" /></div>
+              <div v-else-if="!subtasks.length" class="kanban-empty-state text-start px-0">
+                <div class="fw-semibold mb-1">Nenhuma subtarefa cadastrada.</div>
+                <button v-if="auth.hasPermission('subtasks.create')" type="button" class="btn btn-accent btn-sm mt-2" @click="openCreateSubtaskForm">Nova Subtarefa</button>
+              </div>
+              <div v-else class="subtask-list">
+                <article v-for="subtask in subtasks" :key="subtask.id" class="subtask-item" data-test="subtask-item">
+                  <div class="subtask-main">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                      <span class="subtask-check">{{ subtask.status?.slug === 'CONCLUIDA' ? '✓' : '□' }}</span>
+                      <span class="fw-semibold">{{ subtask.title }}</span>
+                      <StatusBadge :active="subtask.status?.slug !== 'CANCELADA'" :label="subtask.status?.name || subtask.status?.slug" />
+                    </div>
+                    <div v-if="subtask.description" class="small text-muted-strong mt-1">{{ subtask.description }}</div>
+                  </div>
+                  <div class="subtask-actions">
+                    <button v-if="auth.hasPermission('subtasks.update') && subtask.status?.slug === 'PENDENTE'" type="button" class="btn btn-sm btn-outline-success" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'complete')">Concluir</button>
+                    <button v-if="auth.hasPermission('subtasks.update') && subtask.status?.slug === 'PENDENTE'" type="button" class="btn btn-sm btn-outline-warning" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'cancel')">Cancelar</button>
+                    <button v-if="auth.hasPermission('subtasks.update') && ['CONCLUIDA', 'CANCELADA'].includes(subtask.status?.slug)" type="button" class="btn btn-sm btn-outline-primary" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'reopen')">Reabrir</button>
+                    <button v-if="auth.hasPermission('subtasks.update')" type="button" class="btn btn-sm btn-outline-primary" @click="openEditSubtaskForm(subtask)">Editar</button>
+                    <button v-if="auth.hasPermission('subtasks.assign')" type="button" class="btn btn-sm btn-outline-primary" @click="openSubtaskAssignment(subtask)">Atribuir</button>
+                    <button v-if="auth.hasPermission('subtasks.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmSubtask = subtask">Excluir</button>
+                  </div>
+                  <div class="subtask-current-assignees">
+                    <div>
+                      <div class="text-muted-strong small mb-1">Responsavel</div>
+                      <div class="d-flex flex-wrap gap-2">
+                        <span v-if="!subtask.responsible" class="small">Sem responsavel</span>
+                        <span v-else class="rule-badge">{{ subtask.responsible.name }}<button v-if="auth.hasPermission('subtasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeResponsibleFromSubtask(subtask)">Remover</button></span>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="text-muted-strong small mb-1">Colaboradores</div>
+                      <div class="d-flex flex-wrap gap-2">
+                        <span v-if="!subtask.collaborators?.length" class="small">Nenhum colaborador</span>
+                        <span v-for="user in subtask.collaborators" :key="user.id" class="rule-badge">{{ user.name }}<button v-if="auth.hasPermission('subtasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSubtask(subtask, user.id)">Remover</button></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div v-if="auth.hasPermission('subtasks.assign') && subtaskAssignmentForm.subtask_id === subtask.id" class="subtask-assignment-panel">
+                    <div class="task-assignment-field"><label for="subtask_detail_responsible" class="form-label">Responsavel</label><div class="assignee-autocomplete"><span v-if="subtaskResponsiblePreview" class="rule-badge">{{ subtaskResponsiblePreview.name }}<button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="subtaskAssignmentForm.responsible_user_id = ''; subtaskAssignmentForm.responsible_query = ''">Remover</button></span><input id="subtask_detail_responsible" v-model="subtaskAssignmentForm.responsible_query" type="text" list="subtask_detail_responsible_options" placeholder="Digite para buscar" @input="selectSubtaskResponsible" @change="selectSubtaskResponsible" @blur="selectSubtaskResponsible" /></div><datalist id="subtask_detail_responsible_options"><option v-for="user in activeUsers" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option></datalist></div>
+                    <div class="task-assignment-action"><button type="button" class="btn btn-outline-primary task-assignment-button" @click="saveSubtaskResponsible">{{ subtask.responsible ? 'Alterar responsavel' : 'Adicionar responsavel' }}</button></div>
+                    <div class="task-assignment-field"><label for="subtask_detail_collaborator" class="form-label">Colaborador</label><div class="assignee-autocomplete"><span v-for="user in subtaskCollaboratorPreviews" :key="user.id" class="rule-badge">{{ user.name }}<button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="subtaskAssignmentForm.collaborator_preview_ids = subtaskAssignmentForm.collaborator_preview_ids.filter((id) => id !== user.id)">Remover</button></span><input id="subtask_detail_collaborator" v-model="subtaskAssignmentForm.collaborator_query" type="text" list="subtask_detail_collaborator_options" placeholder="Informe um ou mais colaboradores" @input="syncSubtaskCollaboratorPreviews" @keydown="formatSubtaskCollaboratorOnComma" @change="syncSubtaskCollaboratorPreviews" @blur="syncSubtaskCollaboratorPreviews" @keydown.enter.prevent="addCollaboratorsToSubtask" /></div><datalist id="subtask_detail_collaborator_options"><option v-for="user in subtaskCollaboratorOptions" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option></datalist></div>
+                    <div class="task-assignment-action"><button type="button" class="btn btn-outline-primary task-assignment-button" @click="addCollaboratorsToSubtask">Adicionar colaborador(es)</button></div>
+                  </div>
+                </article>
+              </div>
+            </section>
           </div>
         </div>
       </div>
     </div>
     <div v-if="selectedTask" class="modal-backdrop fade show"></div>
+    <ConfirmModal
+      :show="confirmDiscardTask"
+      title="Alteracoes nao salvas"
+      message="Existem alteracoes nao salvas. Deseja sair sem salvar?"
+      cancel-label="Continuar editando"
+      confirm-label="Descartar alteracoes"
+      @cancel="confirmDiscardTask = false"
+      @confirm="discardTaskChanges"
+    />
   </Teleport>
 
   <section v-if="project" class="panel mt-3">
@@ -988,7 +1508,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <thead>
               <tr>
                 <th>Movimento</th>
-                <th>Responsavel</th>
+                <th>Responsavel</th><th>Subtarefas</th>
                 <th>Pendencias</th>
                 <th>Data</th>
               </tr>
@@ -1022,6 +1542,24 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
   />
 
   <ConfirmModal
+    :show="Boolean(confirmSubtask)"
+    :busy="false"
+    title="Excluir subtarefa"
+    message="Deseja excluir esta subtarefa? A exclusao sera logica e o registro sera preservado para auditoria."
+    @cancel="confirmSubtask = null"
+    @confirm="confirmDeleteSubtask"
+  />
+
+  <ConfirmModal
+    :show="Boolean(confirmAttachment)"
+    :busy="false"
+    title="Excluir anexo"
+    :message="confirmAttachmentMessage"
+    @cancel="confirmAttachment = null"
+    @confirm="confirmDeleteAttachment"
+  />
+
+  <ConfirmModal
     :show="Boolean(confirmTask)"
     :busy="false"
     title="Excluir tarefa"
@@ -1030,3 +1568,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     @confirm="confirmDeleteTask"
   />
 </template>
+
+
+
+

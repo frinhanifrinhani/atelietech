@@ -333,6 +333,12 @@ class ProjectService
             ]);
         }
 
+        if ($client->status?->entity_type !== Status::CLIENT || $client->status?->slug !== Status::CLIENT_ACTIVE) {
+            throw ValidationException::withMessages([
+                'client_id' => ['O cliente selecionado esta inativo e nao pode receber novos projetos.'],
+            ]);
+        }
+
         return $client;
     }
 
@@ -442,3 +448,7 @@ class ProjectService
         ];
     }
 }
+
+
+
+

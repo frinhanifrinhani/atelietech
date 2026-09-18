@@ -73,9 +73,19 @@ class Task extends Model
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
+    public function subtasks(): HasMany
+    {
+        return $this->hasMany(Subtask::class);
+    }
+
     public function collaboratorLinks(): HasMany
     {
         return $this->hasMany(TaskCollaborator::class);
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(Attachment::class);
     }
 
     public function collaborators(): BelongsToMany

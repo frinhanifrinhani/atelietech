@@ -109,7 +109,7 @@ Permissao exigida para mover:
 projects.move
 ```
 
-Usuarios com `projects.view` sem `projects.move` acessam o quadro em modo somente leitura.
+Usuarios com `projects.view` sem `projects.move` acessam o quadro em modo somente leitura. Isso inclui o perfil Desenvolvedor, que pode visualizar Projetos e Kanban por contexto de Tarefas, sem permissoes de criacao, edicao, exclusao, inativacao ou movimentacao de Projetos.
 
 ## Rollback E Erros
 
@@ -185,3 +185,5 @@ Frontend:
 - O card do Projeto nao exibe progresso detalhado de tarefas; a gestao de tarefas fica no detalhe do Projeto.
 - O endpoint do Kanban nao pagina por coluna no MVP.
 - A alternativa acessivel de movimentacao continua preservada no detalhe do Projeto.
+
+

@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\ProjectStageMovement;
 use App\Models\Role;
 use App\Models\Status;
+use App\Models\Subtask;
 use App\Models\Task;
 use App\Models\TaskWorkflowStage;
 use App\Models\User;
@@ -18,6 +19,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\StatusSeeder;
 use Database\Seeders\TaskWorkflowStageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -93,6 +95,27 @@ class TaskManagementTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['operation' => 'CREATE', 'entity_type' => 'TASK', 'entity_id' => $task->id]);
     }
 
+    public function test_task_code_generation_uses_counter_sequence_format_and_existing_counter_state(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+
+        DB::table('task_code_counters')->where('name', 'tasks')->update(['value' => 99]);
+        $this->createTask($project, ['task_code' => 'TASK-000099', 'title' => 'Codigo existente']);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/v1/tasks', ['project_id' => $project->id, 'title' => 'Primeira via API'])
+            ->assertCreated()
+            ->assertJsonPath('data.task_code', 'TASK-000100');
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/v1/tasks', ['project_id' => $project->id, 'title' => 'Segunda via API'])
+            ->assertCreated()
+            ->assertJsonPath('data.task_code', 'TASK-000101');
+
+        $this->assertSame(101, (int) DB::table('task_code_counters')->where('name', 'tasks')->value('value'));
+        $this->assertSame(3, Task::query()->distinct('task_code')->count('task_code'));
+    }
     public function test_task_creation_rejects_controlled_fields_invalid_project_missing_initial_stage_and_inactive_assignees(): void
     {
         $admin = $this->createUser('administrador-geral');
@@ -349,6 +372,23 @@ class TaskManagementTest extends TestCase
         $this->createTask($project, ['title' => 'Pendente antiga', 'iteration_number' => 1]);
         $this->createTask($project, ['title' => 'Pendente outra etapa', 'process_stage_id' => $otherStage->id]);
 
+        $finalStage = TaskWorkflowStage::query()->where('is_final', true)->firstOrFail();
+        $finishedTask = $this->createTask($project, [
+            'title' => 'Finalizada com subtarefa pendente',
+            'current_workflow_stage_id' => $finalStage->id,
+            'status_id' => $this->taskStatus(Status::TASK_COMPLETED)->id,
+            'completed_at' => now(),
+        ]);
+        Subtask::query()->create([
+            'task_id' => $finishedTask->id,
+            'status_id' => Status::query()->where('entity_type', Status::SUBTASK)->where('slug', Status::SUBTASK_PENDING)->value('id'),
+            'title' => 'Subtarefa pendente nao conta na RN22',
+            'description' => null,
+            'responsible_user_id' => null,
+            'created_by_user_id' => null,
+            'completed_at' => null,
+        ]);
+
         $currentStage->update(['require_completed_tasks' => true]);
 
         $this->actingAs($admin, 'sanctum')
@@ -473,3 +513,6 @@ class TaskManagementTest extends TestCase
         return Status::query()->where('entity_type', Status::TASK)->where('slug', $slug)->firstOrFail();
     }
 }
+
+
+

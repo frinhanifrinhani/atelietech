@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AttachmentController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\ProcessStageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RoleController;
+use App\Http\Controllers\Api\SubtaskController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TaskWorkflowStageController;
 use App\Http\Controllers\Api\UserController;
@@ -69,6 +71,23 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::match(['put', 'patch'], 'task-workflow-stages/{taskWorkflowStage}', [TaskWorkflowStageController::class, 'update'])->middleware('permission:task_workflow_stages.update');
         Route::patch('task-workflow-stages/{taskWorkflowStage}/status', [TaskWorkflowStageController::class, 'status'])->middleware('permission:task_workflow_stages.inactivate');
 
+        Route::get('tasks/{task}/subtasks', [SubtaskController::class, 'index'])->middleware('permission:subtasks.view');
+        Route::post('tasks/{task}/subtasks', [SubtaskController::class, 'store'])->middleware('permission:subtasks.create');
+        Route::get('subtasks/{subtask}', [SubtaskController::class, 'show'])->middleware('permission:subtasks.view');
+        Route::match(['put', 'patch'], 'subtasks/{subtask}', [SubtaskController::class, 'update'])->middleware('permission:subtasks.update');
+        Route::delete('subtasks/{subtask}', [SubtaskController::class, 'destroy'])->middleware('permission:subtasks.delete');
+        Route::post('subtasks/{subtask}/complete', [SubtaskController::class, 'complete'])->middleware('permission:subtasks.update');
+        Route::post('subtasks/{subtask}/cancel', [SubtaskController::class, 'cancel'])->middleware('permission:subtasks.update');
+        Route::post('subtasks/{subtask}/reopen', [SubtaskController::class, 'reopen'])->middleware('permission:subtasks.update');
+        Route::put('subtasks/{subtask}/responsible', [SubtaskController::class, 'assignResponsible'])->middleware('permission:subtasks.assign');
+        Route::delete('subtasks/{subtask}/responsible', [SubtaskController::class, 'removeResponsible'])->middleware('permission:subtasks.assign');
+        Route::post('subtasks/{subtask}/collaborators', [SubtaskController::class, 'addCollaborator'])->middleware('permission:subtasks.assign');
+        Route::delete('subtasks/{subtask}/collaborators/{user}', [SubtaskController::class, 'removeCollaborator'])->middleware('permission:subtasks.assign');
+        Route::get('tasks/{task}/attachments', [AttachmentController::class, 'index'])->middleware('permission:attachments.view');
+        Route::post('tasks/{task}/attachments', [AttachmentController::class, 'store'])->withTrashed()->middleware('permission:attachments.upload');
+        Route::get('attachments/{attachment}', [AttachmentController::class, 'show'])->middleware('permission:attachments.view');
+        Route::get('attachments/{attachment}/download', [AttachmentController::class, 'download'])->middleware('permission:attachments.view');
+        Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->middleware('permission:attachments.delete');
         Route::get('tasks', [TaskController::class, 'index'])->middleware('permission:tasks.view');
         Route::post('tasks', [TaskController::class, 'store'])->middleware('permission:tasks.create');
         Route::get('tasks/{task}', [TaskController::class, 'show'])->middleware('permission:tasks.view');

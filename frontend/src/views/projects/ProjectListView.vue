@@ -296,6 +296,11 @@ onMounted(() => {
                     </RouterLink>
                   </li>
                   <li>
+                    <RouterLink v-if="auth.hasPermission('tasks.view')" class="dropdown-item" :to="`/projects/${project.id}#tarefas`">
+                      Tarefas
+                    </RouterLink>
+                  </li>
+                  <li>
                     <RouterLink v-if="auth.hasPermission('projects.update')" class="dropdown-item" :to="`/projects/${project.id}/edit`">
                       Editar
                     </RouterLink>

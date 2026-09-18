@@ -181,6 +181,13 @@ export const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(to) {
+    if (to.hash) {
+      return { el: to.hash, top: 12 }
+    }
+
+    return { top: 0 }
+  },
 })
 
 router.beforeEach(async (to) => {

@@ -4,10 +4,13 @@ namespace App\Repositories;
 
 use App\Models\ProcessStage;
 use App\Models\Project;
+use App\Models\Status;
 use App\Models\Task;
 use App\Models\TaskWorkflowStage;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 class TaskRepository
 {
@@ -25,7 +28,7 @@ class TaskRepository
     /** @param array<string, mixed> $filters */
     public function paginate(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = Task::query()->with(self::RELATIONS);
+        $query = $this->withSubtaskCounts(Task::query()->with(self::RELATIONS));
 
         $this->applyFilters($query, $filters);
 
@@ -41,7 +44,7 @@ class TaskRepository
         return TaskWorkflowStage::query()
             ->where('is_active', true)
             ->with(['tasks' => function ($query) use ($project, $filters): void {
-                $query->with(self::RELATIONS)
+                $this->withSubtaskCounts($query->with(self::RELATIONS))
                     ->where('project_id', $project->id);
 
                 $filters = array_merge([
@@ -60,12 +63,15 @@ class TaskRepository
 
     public function find(int $id): ?Task
     {
-        return Task::query()->with(self::RELATIONS)->find($id);
+        return $this->withSubtaskCounts(Task::query()->with(self::RELATIONS))->find($id);
     }
 
     public function create(array $data): Task
     {
-        return Task::query()->create($data)->load(self::RELATIONS);
+        $task = Task::query()->create($data)->load(self::RELATIONS);
+        $task->loadCount($this->subtaskCountDefinitions());
+
+        return $task;
     }
 
     public function update(Task $task, array $data): Task
@@ -73,7 +79,7 @@ class TaskRepository
         $task->fill($data);
         $task->save();
 
-        return $task->refresh()->load(self::RELATIONS);
+        return $this->find($task->id);
     }
 
     public function softDelete(Task $task): Task
@@ -85,7 +91,9 @@ class TaskRepository
 
     public function nextTaskCode(): string
     {
-        $nextId = ((int) Task::withTrashed()->max('id')) + 1;
+        $nextId = DB::getDriverName() === 'pgsql'
+            ? $this->nextTaskCodeFromPostgresSequence()
+            : $this->nextTaskCodeFromCounterTable();
 
         return 'TASK-'.str_pad((string) $nextId, 6, '0', STR_PAD_LEFT);
     }
@@ -109,6 +117,41 @@ class TaskRepository
         return Task::query()
             ->where('current_workflow_stage_id', $stage->id)
             ->count();
+    }
+
+    private function withSubtaskCounts($query)
+    {
+        return $query->withCount($this->subtaskCountDefinitions());
+    }
+
+    private function nextTaskCodeFromPostgresSequence(): int
+    {
+        $result = DB::selectOne("select nextval('atelie_task_code_seq') as value");
+
+        return (int) $result->value;
+    }
+
+    private function nextTaskCodeFromCounterTable(): int
+    {
+        return DB::transaction(function (): int {
+            DB::table('task_code_counters')
+                ->where('name', 'tasks')
+                ->increment('value');
+
+            return (int) DB::table('task_code_counters')
+                ->where('name', 'tasks')
+                ->value('value');
+        });
+    }
+
+    private function subtaskCountDefinitions(): array
+    {
+        return [
+            'subtasks',
+            'subtasks as completed_subtasks_count' => fn ($query) => $query->whereHas('status', fn ($status) => $status->where('entity_type', Status::SUBTASK)->where('slug', Status::SUBTASK_COMPLETED)),
+            'subtasks as pending_subtasks_count' => fn ($query) => $query->whereHas('status', fn ($status) => $status->where('entity_type', Status::SUBTASK)->where('slug', Status::SUBTASK_PENDING)),
+            'subtasks as cancelled_subtasks_count' => fn ($query) => $query->whereHas('status', fn ($status) => $status->where('entity_type', Status::SUBTASK)->where('slug', Status::SUBTASK_CANCELED)),
+        ];
     }
 
     /** @param array<string, mixed> $filters */
@@ -137,3 +180,7 @@ class TaskRepository
         }
     }
 }
+
+
+
+

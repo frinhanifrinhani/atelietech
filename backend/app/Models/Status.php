@@ -20,6 +20,10 @@ class Status extends Model
     public const TASK_IN_PROGRESS = 'EM_ANDAMENTO';
     public const TASK_COMPLETED = 'CONCLUIDA';
     public const TASK_CANCELED = 'CANCELADA';
+    public const SUBTASK = 'SUBTASK';
+    public const SUBTASK_PENDING = 'PENDENTE';
+    public const SUBTASK_COMPLETED = 'CONCLUIDA';
+    public const SUBTASK_CANCELED = 'CANCELADA';
 
     protected $fillable = [
         'entity_type',
@@ -53,5 +57,10 @@ class Status extends Model
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);
+    }
+
+    public function subtasks(): HasMany
+    {
+        return $this->hasMany(Subtask::class);
     }
 }

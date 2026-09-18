@@ -30,7 +30,7 @@ Cliente -> Projeto -> iteration_number -> current_process_stage -> Tarefas
 11. Colaborador da tarefa
 12. Subtarefa
 13. Colaborador da subtarefa
-14. Anexo da tarefa
+14. Anexo
 15. Historico de movimentacao da tarefa
 16. Historico/auditoria geral
 17. Token Sanctum
@@ -366,11 +366,61 @@ Indices:
 
 `task_collaborators` possui `unique(task_id, user_id)` e guarda `added_by_user_id` e `added_at`.
 
-## 3.14 Demais tabelas futuras
+## 3.14 `subtasks`
 
-`subtasks`, `subtask_collaborators`, `task_attachments` e `task_workflow_movements` permanecem para modulos posteriores. O Modulo 07 implementa `tasks` e `task_collaborators`.
+Subtarefas vinculadas obrigatoriamente a uma Tarefa.
 
-## 3.15 `audit_logs`
+Campos: `id`, `task_id`, `status_id`, `title`, `description`, `responsible_user_id`, `created_by_user_id`, `completed_at`, timestamps e `deleted_at`.
+
+Relacionamentos:
+
+- `task_id -> tasks.id`;
+- `status_id -> statuses.id`, com `entity_type = SUBTASK`;
+- `responsible_user_id -> users.id`;
+- `created_by_user_id -> users.id`.
+
+`completed_at` representa encerramento por conclusao ou cancelamento. Reabertura limpa `completed_at`.
+
+## 3.15 `subtask_collaborators`
+
+Pivot de colaboradores de Subtarefas.
+
+Campos: `id`, `subtask_id`, `user_id`, `added_by_user_id`, `added_at`, `created_at`.
+
+Constraint: `unique(subtask_id, user_id)`.
+
+A pivot nao usa soft delete no MVP.
+
+## 3.16 `attachments`
+
+Anexos privados vinculados diretamente a Tarefas.
+
+Campos: `id`, `task_id`, `original_name`, `stored_name`, `path`, `disk`, `mime_type`, `extension`, `size`, `uploaded_by_user_id`, timestamps e `deleted_at`.
+
+Relacionamentos:
+
+- `task_id -> tasks.id`;
+- `uploaded_by_user_id -> users.id`.
+
+Regras:
+
+- arquivos sao armazenados via Laravel Filesystem em disk configuravel;
+- o conteudo binario nao e armazenado no banco;
+- API nao retorna `path`, `stored_name` ou `disk`;
+- exclusao funcional usa soft delete e preserva o arquivo fisico.
+
+Indices:
+
+- `attachments(task_id)`;
+- `attachments(uploaded_by_user_id)`;
+- `attachments(deleted_at)`;
+- `attachments(task_id, deleted_at)`.
+
+## 3.17 Demais tabelas futuras
+
+`task_workflow_movements` permanece para modulo posterior. O Modulo 07 implementa `tasks` e `task_collaborators`; o Modulo 08 implementa `subtasks` e `subtask_collaborators`; o Modulo 09 implementa `attachments`.
+
+## 3.18 `audit_logs`
 
 Auditoria geral.
 
@@ -380,7 +430,7 @@ Clientes: `CREATE`, `UPDATE`, `DELETE`.
 
 Projetos: `CREATE`, `UPDATE`, `DELETE`, `MOVE`, `START_ITERATION`, `COMPLETE`, `CANCEL`.
 
-Tarefas: workflow, conclusao, cancelamento, reabertura e atribuicoes. Subtarefas permanecem futuras.
+Tarefas: workflow, conclusao, cancelamento, reabertura e atribuicoes. Subtarefas: criacao, edicao, exclusao, conclusao, cancelamento, reabertura e atribuicoes. Anexos: upload e exclusao logica.
 
 ---
 
@@ -400,7 +450,7 @@ Tarefas: workflow, conclusao, cancelamento, reabertura e atribuicoes. Subtarefas
 - `process_stages` 1:N `tasks` como etapa de origem
 - `task_workflow_stages` 1:N `tasks` como raia atual
 - `tasks` 1:N `subtasks`
-- `tasks` 1:N `task_attachments`
+- `tasks` 1:N `attachments`
 - `tasks` 1:N `task_workflow_movements`
 - `tasks` N:N `users` via `task_collaborators`
 - `subtasks` N:N `users` via `subtask_collaborators`
@@ -432,7 +482,7 @@ clients
                       N --- 1 users (responsible_user_id)
                       N --- N users via task_collaborators
                       1 --- N subtasks
-                      1 --- N task_attachments
+                      1 --- N attachments
                       1 --- N task_workflow_movements
 
 users
@@ -507,8 +557,9 @@ Projetos existentes recebem `iteration_number = 1` e primeira etapa ativa quando
 
 ## 10. Evolucoes futuras fora desta refatoracao
 
-- Tarefas, subtarefas, anexos e raias;
 - administracao de status;
 - granularidade maior de permissoes de atribuicao;
 - multiplos perfis por usuario;
 - snapshots historicos de nome/ordem.
+
+

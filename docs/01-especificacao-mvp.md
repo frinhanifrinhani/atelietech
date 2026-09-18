@@ -229,6 +229,7 @@ projects.move
 Desenvolvedor:
 
 ```text
+projects.view
 tasks.view
 tasks.move
 subtasks.view
@@ -310,7 +311,7 @@ Documento fiscal e obrigatorio, numerico, validado por digitos verificadores e u
 
 ## 7. Projetos e iteracoes
 
-Um cliente pode possuir varios projetos. Um projeto pertence obrigatoriamente a um cliente.
+Um cliente pode possuir varios projetos. Um projeto pertence obrigatoriamente a um cliente. Novos projetos e alteracoes de vinculo so podem usar Cliente `CLIENT / ATIVO`. Cliente `CLIENT / INATIVO` permanece associado a projetos historicos existentes, mas nao pode receber novo projeto nem ser selecionado como novo vinculo.
 
 O Projeto e a entidade operacional que percorre diretamente as etapas do processo. Cada projeto possui:
 
@@ -541,7 +542,7 @@ COMPLETE
 CANCEL
 ```
 
-Tarefas seguem a modelagem atual definida para workflow, atribuicoes, conclusao, cancelamento e reabertura. Subtarefas permanecem em modulo posterior.
+Tarefas seguem a modelagem atual definida para workflow, atribuicoes, conclusao, cancelamento e reabertura. Subtarefas usam audit_logs para criacao, edicao, exclusao, conclusao, cancelamento, reabertura e atribuicoes.
 
 Historicos de etapas referenciam IDs. Nao utilizar snapshots de nome ou ordem no MVP.
 
@@ -710,7 +711,24 @@ Modulo 07 - Tarefas:
 - Kanban contextual ao Projeto;
 - RN22 real.
 
-Modulos posteriores: subtarefas, anexos e auditoria ampliada.
+Modulo 08 - Subtarefas:
+
+- decomposicao simples de Tarefas;
+- status centralizados;
+- responsavel e colaboradores;
+- conclusao, cancelamento e reabertura;
+- auditoria geral;
+- integracao ao detalhe da Tarefa.
+
+Modulo 09 - Anexos:
+
+- anexos privados de Tarefas;
+- upload com limite de 10 MB e allowlist de tipos;
+- download autenticado;
+- exclusao logica preservando arquivo fisico;
+- auditoria de upload e exclusao.
+
+Modulos posteriores: auditoria ampliada.
 
 ---
 
@@ -718,9 +736,11 @@ Modulos posteriores: subtarefas, anexos e auditoria ampliada.
 
 Ficam fora desta refatoracao:
 
-- Tarefas, subtarefas e anexos;
 - administracao de status por usuarios;
 - multiplos perfis por usuario;
 - clientes estrangeiros;
 - antivirus para anexos;
 - snapshots historicos de nome/ordem das etapas.
+
+
+

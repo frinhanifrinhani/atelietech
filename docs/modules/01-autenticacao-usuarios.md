@@ -103,10 +103,10 @@ O arquivo `.env` permanece ignorado pelo Git. O `.env.example` contem apenas os 
 ## Matriz de permissoes
 
 - Administrador Geral: todas as permissoes oficiais cadastradas.
-- Gerente: `clients.view`, `clients.create`, `clients.update`, `clients.delete`, `projects.view`, `projects.create`, `projects.update`, `projects.delete`.
-- Product Owner: `projects.view`, `projects.create`, `projects.update`, `projects.delete`.
-- Scrum Master: `projects.view`, `projects.move`.
-- Desenvolvedor: `tasks.view`, `tasks.move`, `subtasks.view`, `subtasks.create`, `subtasks.update`, `subtasks.assign`.
+- Gerente: `clients.view`, `clients.create`, `clients.update`, `clients.delete`, `projects.view`, `projects.create`, `projects.update`, `projects.delete`, `tasks.view`, `tasks.create`, `tasks.update`, `tasks.assign`, `tasks.move`, `tasks.delete`.
+- Product Owner: `projects.view`, `projects.create`, `projects.update`, `projects.delete`, `tasks.view`, `tasks.create`, `tasks.update`, `tasks.assign`, `tasks.move`, `tasks.delete`.
+- Scrum Master: `projects.view`, `projects.move`, `tasks.view`, `tasks.assign`, `tasks.move`.
+- Desenvolvedor: `projects.view`, `tasks.view`, `tasks.move`, `subtasks.view`, `subtasks.create`, `subtasks.update`, `subtasks.assign`.
 
 ## Testes
 

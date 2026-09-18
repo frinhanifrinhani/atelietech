@@ -106,6 +106,7 @@ describe('ProjectKanbanView', () => {
     expect(columns[1].text()).toContain('Nenhum projeto nesta etapa')
     expect(wrapper.text()).toContain('1 projeto encontrado')
     expect(listProjectKanban).toHaveBeenCalledWith({ search: undefined, client_id: undefined, status: 'ATIVO' })
+    expect(listClients).toHaveBeenCalledWith({ per_page: 50, status: 'ATIVO', sort: 'company_name', direction: 'asc' })
   })
 
   it('abre o projeto em modal editavel ao clicar no card', async () => {
@@ -137,6 +138,7 @@ describe('ProjectKanbanView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Somente leitura')
+    expect(wrapper.text()).not.toContain('Novo projeto')
     expect(wrapper.find('[data-test="kanban-card"]').attributes('draggable')).toBe('false')
   })
 
@@ -191,3 +193,4 @@ describe('ProjectKanbanView', () => {
     })
   })
 })
+
