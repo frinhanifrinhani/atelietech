@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AttachmentController;
 use App\Http\Controllers\Api\ClientController;
+use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ProcessStageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RoleController;
@@ -27,6 +28,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::put('auth/change-password', [AuthController::class, 'changePassword']);
 
     Route::middleware('password.changed')->group(function (): void {
+        Route::get('dashboard', DashboardController::class);
         Route::get('roles', [RoleController::class, 'index'])->middleware('permission:users.view,users.create,users.update');
 
         Route::get('users', [UserController::class, 'index'])->middleware('permission:users.view');
