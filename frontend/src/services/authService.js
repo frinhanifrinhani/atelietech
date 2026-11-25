@@ -19,6 +19,11 @@ export async function firstAccess(payload) {
   return data
 }
 
+export async function resendFirstAccess(email) {
+  const { data } = await api.post('/auth/first-access/resend', { email })
+  return data
+}
+
 export async function me() {
   const { data } = await api.get('/auth/me')
   return data.data

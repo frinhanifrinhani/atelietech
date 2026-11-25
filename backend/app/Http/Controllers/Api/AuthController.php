@@ -58,6 +58,16 @@ class AuthController extends Controller
         ]);
     }
 
+    public function resendFirstAccess(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['email' => ['required', 'string', 'email', 'max:255']]);
+        $this->authentication->resendFirstAccess($validated['email']);
+
+        return response()->json([
+            'message' => 'Se houver um primeiro acesso pendente para este e-mail, você receberá um link. Confira também a caixa de spam.',
+        ]);
+    }
+
     public function firstAccess(FirstAccessRequest $request): JsonResponse
     {
         $result = $this->authentication->completeFirstAccess(

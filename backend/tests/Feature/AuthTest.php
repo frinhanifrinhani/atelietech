@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Mail\WelcomeUserMail;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
@@ -215,6 +217,39 @@ class AuthTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('user.must_change_password', false);
+    }
+
+    public function test_expired_first_access_link_can_be_replaced_only_for_pending_accounts(): void
+    {
+        Mail::fake();
+        $pending = $this->createUser('desenvolvedor', ['must_change_password' => true]);
+        $completed = $this->createUser('desenvolvedor');
+        $inactive = $this->createUser('desenvolvedor', ['is_active' => false, 'must_change_password' => true]);
+        $expired = Password::broker()->createToken($pending);
+        $this->travel(61)->minutes();
+
+        $payload = [
+            'email' => $pending->email,
+            'token' => $expired,
+            'password' => 'SenhaDefinida123!',
+            'password_confirmation' => 'SenhaDefinida123!',
+        ];
+        $this->postJson('/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
+
+        $response = $this->postJson('/v1/auth/first-access/resend', ['email' => strtoupper($pending->email)])
+            ->assertOk();
+        foreach ([$pending->email, $completed->email, $inactive->email, 'unknown@example.test'] as $email) {
+            $this->postJson('/v1/auth/first-access/resend', ['email' => $email])
+                ->assertOk()->assertExactJson($response->json());
+        }
+        Mail::assertSentCount(1);
+        $mail = Mail::sent(WelcomeUserMail::class)->sole();
+        $this->assertTrue($mail->hasTo($pending->email));
+        parse_str(parse_url($mail->firstAccessUrl, PHP_URL_QUERY), $query);
+        $this->assertNotSame($expired, $query['token']);
+        $this->postJson('/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
+        $this->postJson('/v1/auth/first-access', [...$payload, 'token' => $query['token']])
+            ->assertOk()->assertJsonPath('user.must_change_password', false);
     }
 
     private function createUser(string $roleSlug, array $attributes = []): User

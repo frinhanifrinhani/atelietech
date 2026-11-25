@@ -22,6 +22,7 @@ Route::get('/', fn (): array => [
 
 Route::post('auth/login', [AuthController::class, 'login']);
 Route::post('auth/first-access', [AuthController::class, 'firstAccess']);
+Route::post('auth/first-access/resend', [AuthController::class, 'resendFirstAccess'])->middleware('throttle:5,1');
 
 Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::post('auth/logout', [AuthController::class, 'logout']);

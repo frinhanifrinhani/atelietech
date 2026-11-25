@@ -124,6 +124,7 @@ onMounted(() => loadUsers())
         <select id="user_status" v-model="filters.status" class="form-select">
           <option value="">Todos</option>
           <option value="active">Ativos</option>
+          <option value="pending">Primeiro acesso pendente</option>
           <option value="inactive">Inativos</option>
         </select>
       </div>
@@ -188,7 +189,7 @@ onMounted(() => loadUsers())
             </td>
             <td>{{ user.email }}</td>
             <td>{{ user.role?.name || 'Nao informado' }}</td>
-            <td><StatusBadge :active="user.is_active" /></td>
+            <td><StatusBadge :active="user.is_active" :pending="user.must_change_password" /></td>
             <td>
               <div class="row-actions dropdown">
                 <button

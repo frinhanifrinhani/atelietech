@@ -56,16 +56,8 @@ class UserService
             'must_change_password' => true,
         ]));
 
-        $firstAccessUrl = $this->firstAccessUrl(
-            email: $user->email,
-            token: Password::broker()->createToken($user),
-        );
-
         try {
-            Mail::to($user->email)->send(new WelcomeUserMail(
-                user: $user,
-                firstAccessUrl: $firstAccessUrl,
-            ));
+            $this->sendFirstAccessLink($user);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -138,6 +130,15 @@ class UserService
         }
 
         return implode('', $password);
+    }
+
+    public function sendFirstAccessLink(User $user): void
+    {
+        $token = Password::broker()->createToken($user);
+        Mail::to($user->email)->send(new WelcomeUserMail(
+            user: $user,
+            firstAccessUrl: $this->firstAccessUrl($user->email, $token),
+        ));
     }
 
     private function firstAccessUrl(string $email, string $token): string

@@ -1,10 +1,10 @@
 <script setup>
-import { reactive, ref } from 'vue'
-import { computed } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import logoUrl from '@/assets/logo.svg'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
+import { resendFirstAccess } from '@/services/authService'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -19,6 +19,37 @@ const form = reactive({
 const isFirstAccess = computed(() => route.name === 'first-access')
 const errors = ref({})
 const message = ref('')
+const linkMissing = computed(() => typeof route.query.email !== 'string' || !route.query.email
+  || typeof route.query.token !== 'string' || !route.query.token)
+const requestingLink = ref(false)
+const showResend = computed(() => isFirstAccess.value && (linkMissing.value || requestingLink.value))
+const resendEmail = ref(typeof route.query.email === 'string' ? route.query.email : '')
+const resendLoading = ref(false)
+const resendMessage = ref('')
+const resendError = ref('')
+
+function openResend() {
+  requestingLink.value = true
+  form.password = ''
+  form.password_confirmation = ''
+}
+
+async function requestLink() {
+  if (resendLoading.value) return
+
+  resendLoading.value = true
+  resendError.value = ''
+  try {
+    const response = await resendFirstAccess(resendEmail.value)
+    resendMessage.value = response.message
+  } catch (error) {
+    resendError.value = error.response?.status === 429
+      ? 'Muitas solicitações. Aguarde um minuto e tente novamente.'
+      : extractValidationErrors(error).email?.[0] || 'Não foi possível solicitar o link. Tente novamente.'
+  } finally {
+    resendLoading.value = false
+  }
+}
 
 async function submit() {
   errors.value = {}
@@ -38,6 +69,7 @@ async function submit() {
     router.push({ name: 'dashboard' })
   } catch (error) {
     errors.value = extractValidationErrors(error)
+    if (isFirstAccess.value && errors.value.token) openResend()
     message.value = Object.keys(errors.value).length ? '' : extractErrorMessage(error, 'Nao foi possivel definir a senha.')
   }
 }
@@ -53,12 +85,27 @@ async function submit() {
           <small>Tech</small>
         </div>
       </div>
-      <p class="text-muted-strong mb-0">{{ isFirstAccess ? 'Defina sua senha de acesso' : 'Altere sua senha de acesso' }}</p>
+      <p class="text-muted-strong mb-0">{{ showResend ? 'Solicite um novo link de primeiro acesso' : isFirstAccess ? 'Defina sua senha de acesso' : 'Altere sua senha de acesso' }}</p>
     </div>
 
-    <ErrorAlert :message="message" :errors="errors" />
+    <template v-if="showResend">
+      <p v-if="errors.token && !resendMessage" class="alert alert-warning" role="alert">{{ errors.token[0] }}</p>
+      <p v-if="resendMessage" class="alert alert-success" role="status">{{ resendMessage }}</p>
+      <p v-if="resendError" class="alert alert-danger" role="alert">{{ resendError }}</p>
 
-    <form @submit.prevent="submit">
+      <form v-if="!resendMessage" @submit.prevent="requestLink">
+        <label for="resend-email" class="form-label">E-mail cadastrado</label>
+        <input id="resend-email" v-model.trim="resendEmail" class="form-control mb-3"
+          type="email" autocomplete="email" maxlength="255" required />
+        <button class="btn btn-accent w-100" type="submit" :disabled="resendLoading">
+          {{ resendLoading ? 'Solicitando…' : 'Solicitar novo link' }}
+        </button>
+      </form>
+      <RouterLink class="d-block text-center mt-3" :to="{ name: 'login' }">Voltar ao login</RouterLink>
+    </template>
+
+    <form v-else @submit.prevent="submit">
+      <ErrorAlert :message="message" :errors="errors" />
       <div class="mb-3">
         <label for="password" class="form-label">Nova senha</label>
         <input
@@ -92,6 +139,9 @@ async function submit() {
       <button type="submit" class="btn btn-accent w-100" :disabled="auth.loading">
         <span v-if="auth.loading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
         {{ isFirstAccess ? 'Definir senha' : 'Alterar senha' }}
+      </button>
+      <button v-if="isFirstAccess" class="btn btn-link w-100 mt-2" type="button" :disabled="auth.loading" @click="openResend">
+        Solicitar novo link
       </button>
     </form>
   </section>

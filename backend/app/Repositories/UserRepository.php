@@ -30,8 +30,12 @@ class UserRepository
         }
 
         $status = strtolower(trim((string) ($filters['status'] ?? '')));
-        if (in_array($status, ['active', 'inactive'], true)) {
-            $query->where('users.is_active', $status === 'active');
+        if (in_array($status, ['active', 'pending', 'inactive'], true)) {
+            $query->where('users.is_active', $status !== 'inactive');
+
+            if ($status !== 'inactive') {
+                $query->where('users.must_change_password', $status === 'pending');
+            }
         }
 
         $sort = (string) ($filters['sort'] ?? 'name');
@@ -62,11 +66,12 @@ class UserRepository
             ->find($id);
     }
 
-    public function findByEmail(string $email): ?User
+    public function findByEmail(string $email, bool $lockForUpdate = false): ?User
     {
         return User::query()
             ->with('role.permissions')
             ->where('email', mb_strtolower($email))
+            ->when($lockForUpdate, fn ($query) => $query->lockForUpdate())
             ->first();
     }
 

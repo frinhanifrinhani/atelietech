@@ -9,12 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AuthenticationService
 {
     public function __construct(
         private readonly UserRepository $users,
         private readonly AuthorizationService $authorization,
+        private readonly UserService $userService,
     ) {
     }
 
@@ -74,24 +76,37 @@ class AuthenticationService
         ];
     }
 
+    public function resendFirstAccess(string $email): void
+    {
+        try {
+            DB::transaction(function () use ($email): void {
+                $user = $this->users->findByEmail($email, lockForUpdate: true);
+                if (! $user?->is_active || ! $user->must_change_password) {
+                    return;
+                }
+
+                if (! Password::broker()->getRepository()->recentlyCreatedToken($user)) {
+                    $this->userService->sendFirstAccessLink($user);
+                }
+            });
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
     /** @return array{user: User, token: string, permissions: array<int, string>} */
     public function completeFirstAccess(string $email, string $token, string $password): array
     {
-        $user = $this->users->findByEmail($email);
+        $updated = DB::transaction(function () use ($email, $token, $password): User {
+            $user = $this->users->findByEmail($email, lockForUpdate: true);
 
-        if (! $user || ! Password::broker()->tokenExists($user, $token)) {
-            throw ValidationException::withMessages([
-                'token' => ['O link de primeiro acesso e invalido ou expirou.'],
-            ]);
-        }
+            if (! $user?->is_active || ! $user->must_change_password || ! Password::broker()->tokenExists($user, $token)) {
+                throw ValidationException::withMessages([
+                    'token' => ['O link de primeiro acesso é inválido ou expirou.'],
+                ]);
+            }
 
-        if (! $user->is_active) {
-            throw ValidationException::withMessages([
-                'email' => ['Usuario inativo nao pode autenticar.'],
-            ]);
-        }
 
-        $updated = DB::transaction(function () use ($user, $password): User {
             $updatedUser = $this->users->update($user, [
                 'password' => $password,
                 'must_change_password' => false,
