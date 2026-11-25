@@ -149,6 +149,10 @@ class ClientService
             $data['document_number'] = preg_replace('/\D+/', '', (string) $data['document_number']);
         }
 
+        if (isset($data['state'])) {
+            $data['state'] = strtoupper($data['state']);
+        }
+
         return $data;
     }
 
@@ -167,6 +171,10 @@ class ClientService
             'document_number' => $client->document_number,
             'phone' => $client->phone,
             'address' => $client->address,
+            'postal_code' => $client->postal_code,
+            'street' => $client->street,
+            'city' => $client->city,
+            'state' => $client->state,
             'email' => $client->email,
             'business_area' => $client->business_area,
             'initial_project_summary' => $client->initial_project_summary,
