@@ -5,6 +5,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import { useAuthStore } from '@/stores/auth'
 
 import DashboardBarChart from '@/components/DashboardBarChart.vue'
+import DashboardStatusChart from '@/components/DashboardStatusChart.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { getDashboard } from '@/services/dashboardService'
 import { formatDate } from '@/utils/dateUtils'
@@ -110,9 +111,9 @@ const moduleCards = computed(() => [
   </div>
   <p v-else-if="!metrics.length" class="panel p-3">Não há informações disponíveis para o seu perfil.</p>
   <template v-else>
-    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-3 mb-3">
+    <div class="row row-cols-2 row-cols-md-3 row-cols-xxl-6 g-3 mb-3">
       <div v-for="metric in metrics" :key="metric.label" class="col">
-        <section class="panel metric-panel h-100">
+        <section class="panel dashboard-metric h-100">
           <h2 class="metric-label">{{ metric.label }}</h2>
           <div class="metric-value">{{ metric.value }}</div>
         </section>
@@ -124,7 +125,7 @@ const moduleCards = computed(() => [
         <DashboardBarChart title="Projetos por Etapa do Processo" :rows="projects.by_stage" empty-label="Nenhuma etapa disponível." />
       </div>
       <div v-if="tasks" class="col-12 col-xl">
-        <DashboardBarChart title="Tarefas por Status" :rows="tasks.by_status" empty-label="Nenhum status disponível." />
+        <DashboardStatusChart :rows="tasks.by_status" />
       </div>
     </div>
 
@@ -187,3 +188,14 @@ const moduleCards = computed(() => [
     </div>
   </section>
 </template>
+
+<style scoped>
+.dashboard-metric {
+  padding: 1rem;
+  border-top: 3px solid var(--app-accent);
+}
+
+.dashboard-metric .metric-value {
+  font-variant-numeric: tabular-nums;
+}
+</style>

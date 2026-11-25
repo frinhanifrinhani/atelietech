@@ -92,7 +92,8 @@ describe('DashboardView', () => {
     expect(wrapper.findAll('.metric-value').map((card) => card.text())).toEqual(Array(6).fill('0'))
     expect(wrapper.text()).toContain('Nenhum projeto em andamento.')
     expect(wrapper.text()).not.toMatch(/undefined|NaN|null/)
-    expect(wrapper.get('.progress-bar').element.style.width).toBe('0%')
+    expect(wrapper.get('.status-ring-center').text()).toMatch(/0.*Total de tarefas/)
+    expect(wrapper.get('.status-ring').element.style.backgroundImage).toBe('')
     expect(wrapper.find('a[href="projects.index"]').exists()).toBe(false)
   })
 
