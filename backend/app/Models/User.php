@@ -64,7 +64,11 @@ class User extends Authenticatable
             $this->role->load('permissions');
         }
 
-        return (bool) $this->role?->permissions
+        if (! $this->role?->allowsPermission($permission)) {
+            return false;
+        }
+
+        return $this->role->permissions
             ->contains(fn (Permission $item): bool => $item->is_active && $item->slug === $permission);
     }
 

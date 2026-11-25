@@ -138,9 +138,11 @@ class RolePermissionSeeder extends Seeder
             $roles['administrador-geral']->permissions()->sync($permissions->pluck('id')->all());
 
             foreach (self::MATRIX as $roleSlug => $permissionSlugs) {
-                $roles[$roleSlug]->permissions()->sync(
-                    $permissions->only($permissionSlugs)->pluck('id')->all()
-                );
+                if ($roles[$roleSlug]->wasRecentlyCreated) {
+                    $roles[$roleSlug]->permissions()->sync(
+                        $permissions->only($permissionSlugs)->pluck('id')->all()
+                    );
+                }
             }
         });
     }

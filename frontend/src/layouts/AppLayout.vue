@@ -59,11 +59,15 @@ async function logout() {
           <span class="nav-icon">T</span>
           <span>Tarefas</span>
         </RouterLink>
-        <div v-if="auth.hasPermission('users.view')" class="sidebar-nav-group">
+        <div v-if="auth.hasPermission('users.view') || auth.role?.slug === 'administrador-geral'" class="sidebar-nav-group">
           <div class="sidebar-section-label">Administracao</div>
           <RouterLink v-if="auth.hasPermission('users.view')" class="nav-link" to="/users">
             <span class="nav-icon">U</span>
             <span>Usuarios</span>
+          </RouterLink>
+          <RouterLink v-if="auth.role?.slug === 'administrador-geral'" class="nav-link" to="/permissions">
+            <span class="nav-icon">P</span>
+            <span>Permissões</span>
           </RouterLink>
         </div>
         <div v-if="auth.hasPermission('process_stages.view') || auth.hasPermission('task_workflow_stages.view')" class="sidebar-nav-group">

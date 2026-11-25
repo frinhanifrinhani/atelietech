@@ -129,6 +129,12 @@ export const routes = [
         meta: { requiredPermission: 'projects.update' },
       },
       {
+        path: 'permissions',
+        name: 'permissions.index',
+        component: () => import('@/views/users/RolePermissionsView.vue'),
+        meta: { administratorOnly: true },
+      },
+      {
         path: 'users',
         name: 'users.index',
         component: UserListView,
@@ -217,6 +223,10 @@ router.beforeEach(async (to) => {
 
   if (to.name === 'change-password' && auth.authenticated && !auth.mustChangePassword) {
     return { name: 'dashboard' }
+  }
+
+  if (to.meta.administratorOnly && auth.role?.slug !== 'administrador-geral') {
+    return { name: 'forbidden' }
   }
 
   const requiredPermission = to.meta.requiredPermission

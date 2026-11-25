@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ProcessStageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RoleController;
+use App\Http\Controllers\Api\RolePermissionController;
 use App\Http\Controllers\Api\SubtaskController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TaskWorkflowStageController;
@@ -29,6 +30,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
 
     Route::middleware('password.changed')->group(function (): void {
         Route::get('dashboard', DashboardController::class);
+        Route::get('role-permissions', [RolePermissionController::class, 'index']);
+        Route::put('role-permissions/{role}', [RolePermissionController::class, 'update'])->whereNumber('role');
         Route::get('roles', [RoleController::class, 'index'])->middleware('permission:users.view,users.create,users.update');
 
         Route::get('users', [UserController::class, 'index'])->middleware('permission:users.view');
