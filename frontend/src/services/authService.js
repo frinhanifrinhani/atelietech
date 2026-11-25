@@ -34,6 +34,13 @@ export async function resetPassword(payload) {
   return data
 }
 
+export async function updateAvatar(file) {
+  const form = new FormData()
+  form.append('avatar', file)
+  const { data } = await api.post('/auth/profile/avatar', form)
+  return data.avatar
+}
+
 export async function me() {
   const { data } = await api.get('/auth/me')
   return data.data

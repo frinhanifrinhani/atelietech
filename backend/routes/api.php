@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AttachmentController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ProcessStageController;
+use App\Http\Controllers\Api\ProfileAvatarController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\RolePermissionController;
@@ -32,6 +33,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::put('auth/change-password', [AuthController::class, 'changePassword']);
 
     Route::middleware('password.changed')->group(function (): void {
+        Route::post('auth/profile/avatar', [ProfileAvatarController::class, 'update'])->middleware('throttle:10,1');
         Route::get('dashboard', DashboardController::class)->middleware('permission:dashboard.view');
         Route::get('role-permissions', [RolePermissionController::class, 'index']);
         Route::put('role-permissions/{role}', [RolePermissionController::class, 'update'])->whereNumber('role');

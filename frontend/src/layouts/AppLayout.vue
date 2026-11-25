@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import logoUrl from '@/assets/logo.svg'
+import UserAvatar from '@/components/UserAvatar.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -9,13 +10,6 @@ const router = useRouter()
 
 const userName = computed(() => auth.user?.name || 'Usuario')
 const roleName = computed(() => auth.role?.name || 'Perfil nao informado')
-const initials = computed(() => userName.value
-  .split(' ')
-  .filter(Boolean)
-  .slice(0, 2)
-  .map((part) => part[0])
-  .join('')
-  .toUpperCase())
 
 async function logout() {
   await auth.logout()
@@ -84,7 +78,7 @@ async function logout() {
       </nav>
 
       <div class="user-chip">
-        <div class="avatar-initials">{{ initials || 'U' }}</div>
+        <UserAvatar :image="auth.user?.avatar" :name="userName" />
         <div class="min-w-0">
           <div class="fw-semibold text-truncate">{{ userName }}</div>
           <div class="small text-muted-strong text-truncate">{{ roleName }}</div>
@@ -108,7 +102,7 @@ async function logout() {
           <div class="dropdown">
             <button class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center gap-2"
               type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Meu perfil">
-              <span class="avatar-initials avatar-initials--sm" aria-hidden="true">{{ initials || 'U' }}</span>
+              <UserAvatar :image="auth.user?.avatar" :name="userName" class="avatar-initials--sm" />
               <span class="d-none d-md-inline">{{ userName }}</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end">

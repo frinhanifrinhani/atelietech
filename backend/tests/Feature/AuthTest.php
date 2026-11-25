@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\RecoverPassword;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
@@ -315,6 +316,32 @@ class AuthTest extends TestCase
         $this->withToken($oldToken)->getJson('/v1/auth/me')->assertUnauthorized();
         $this->app['auth']->forgetGuards();
         $this->withToken($response->json('token'))->getJson('/v1/auth/me')->assertOk();
+    }
+
+    public function test_user_can_replace_only_their_own_profile_photo(): void
+    {
+        $user = $this->createUser('desenvolvedor');
+        $other = $this->createUser('desenvolvedor');
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1sAAAAASUVORK5CYII=');
+        $url = '/v1/auth/profile/avatar';
+
+        $this->postJson($url)->assertUnauthorized();
+        $this->actingAs($user, 'sanctum')->postJson($url, [
+            'avatar' => UploadedFile::fake()->createWithContent('invalid.txt', 'not an image'),
+        ])->assertJsonValidationErrors('avatar');
+
+        $response = $this->postJson($url, [
+            'avatar' => UploadedFile::fake()->createWithContent('profile.png', $png),
+            'user_id' => $other->id,
+        ])->assertOk()->assertJsonPath('avatar', 'data:image/png;base64,'.base64_encode($png));
+
+        $this->assertDatabaseHas('user_avatars', ['user_id' => $user->id]);
+        $this->assertDatabaseMissing('user_avatars', ['user_id' => $other->id]);
+        $this->getJson('/v1/auth/me')->assertOk()->assertJsonPath('data.avatar', $response->json('avatar'));
+        $this->postJson($url, [
+            'avatar' => UploadedFile::fake()->createWithContent('replacement.png', $png),
+        ])->assertOk();
+        $this->assertDatabaseCount('user_avatars', 1);
     }
 
     private function createUser(string $roleSlug, array $attributes = []): User

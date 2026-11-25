@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import logoUrl from '@/assets/logo.svg'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import ProfileAvatarForm from '@/components/ProfileAvatarForm.vue'
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { resendFirstAccess, resetPassword } from '@/services/authService'
 import { useAuthStore } from '@/stores/auth'
@@ -106,7 +107,8 @@ async function submit() {
 </script>
 
 <template>
-  <PageHeader v-if="isProfile" title="Meu perfil" subtitle="Altere a senha da sua conta." />
+  <PageHeader v-if="isProfile" title="Meu perfil" subtitle="Atualize sua foto e a senha da sua conta." />
+  <ProfileAvatarForm v-if="isProfile" class="profile-password-panel" />
   <section :class="isProfile ? 'panel p-4 profile-password-panel' : 'auth-panel p-4 p-sm-5'">
     <h2 v-if="isProfile" class="h5 mb-3">Alterar senha</h2>
     <div v-else class="mb-4">
