@@ -93,6 +93,7 @@ class PermissionMatrixTest extends TestCase
                 ->values()
                 ->all();
 
+            $permissions = [...$permissions, 'dashboard.view', 'kanban.view'];
             sort($permissions);
 
             $this->assertSame($permissions, $actual, "Permissoes divergentes para {$roleSlug}.");

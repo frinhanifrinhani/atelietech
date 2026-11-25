@@ -28,9 +28,9 @@ class DashboardTest extends TestCase
 
         $role = Role::query()->create(['name' => 'Visão parcial', 'slug' => 'dashboard-test', 'is_active' => true]);
         $this->actingAs(User::factory()->create(['role_id' => $role->id]), 'sanctum');
-        $this->assertSame('{"data":{}}', $this->getJson('/v1/dashboard')->assertOk()->getContent());
+        $this->getJson('/v1/dashboard')->assertForbidden();
 
-        $role->permissions()->sync(Permission::query()->where('slug', 'tasks.view')->pluck('id'));
+        $role->permissions()->sync(Permission::query()->whereIn('slug', ['dashboard.view', 'tasks.view'])->pluck('id'));
         $this->actingAs(User::factory()->create(['role_id' => $role->id]), 'sanctum')
             ->getJson('/v1/dashboard')->assertOk()
             ->assertJsonPath('data.tasks.open', 0)

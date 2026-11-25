@@ -46,7 +46,10 @@ describe('router permissions', () => {
     const allRoutes = flattenRoutes(routes)
 
     expect(allRoutes.find((route) => route.name === 'projects.index').meta.requiredPermission).toBe('projects.view')
-    expect(allRoutes.find((route) => route.name === 'projects.kanban').meta.requiredPermission).toBe('projects.view')
+    expect(allRoutes.find((route) => route.name === 'projects.kanban').meta).toMatchObject({
+      requiredPermission: 'kanban.view',
+      additionalPermissions: ['projects.view'],
+    })
     expect(allRoutes.find((route) => route.name === 'projects.create').meta.requiredPermission).toBe('projects.create')
     expect(allRoutes.find((route) => route.name === 'projects.show').meta.requiredPermission).toBe('projects.view')
     expect(allRoutes.find((route) => route.name === 'projects.edit').meta.requiredPermission).toBe('projects.update')

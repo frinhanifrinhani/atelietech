@@ -530,6 +530,11 @@ class ProjectManagementTest extends TestCase
 
         $this->getJson('/v1/projects/kanban')->assertUnauthorized();
         $this->actingAs($developer, 'sanctum')->getJson('/v1/projects/kanban')->assertOk();
+        $boardPermission = \App\Models\Permission::query()->where('slug', 'kanban.view')->value('id');
+        $developer->role->permissions()->detach($boardPermission);
+        $developer->unsetRelation('role');
+        $this->getJson('/v1/projects/kanban')->assertForbidden();
+        $this->getJson('/v1/projects')->assertOk();
 
         $response = $this->actingAs($admin, 'sanctum')
             ->getJson('/v1/projects/kanban')

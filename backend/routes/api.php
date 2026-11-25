@@ -30,7 +30,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::put('auth/change-password', [AuthController::class, 'changePassword']);
 
     Route::middleware('password.changed')->group(function (): void {
-        Route::get('dashboard', DashboardController::class);
+        Route::get('dashboard', DashboardController::class)->middleware('permission:dashboard.view');
         Route::get('role-permissions', [RolePermissionController::class, 'index']);
         Route::put('role-permissions/{role}', [RolePermissionController::class, 'update'])->whereNumber('role');
         Route::get('roles', [RoleController::class, 'index'])->middleware('permission:users.view,users.create,users.update');
@@ -49,7 +49,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::delete('clients/{client}', [ClientController::class, 'destroy'])->middleware('permission:clients.delete');
 
         Route::get('projects', [ProjectController::class, 'index'])->middleware('permission:projects.view');
-        Route::get('projects/kanban', [ProjectController::class, 'kanban'])->middleware('permission:projects.view');
+        Route::get('projects/kanban', [ProjectController::class, 'kanban'])->middleware(['permission:projects.view', 'permission:kanban.view']);
         Route::get('projects/{project}/tasks/kanban', [TaskController::class, 'kanban'])->middleware('permission:tasks.view');
         Route::post('projects', [ProjectController::class, 'store'])->middleware('permission:projects.create');
         Route::get('projects/{project}', [ProjectController::class, 'show'])->middleware('permission:projects.view');

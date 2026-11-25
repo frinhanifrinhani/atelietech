@@ -61,7 +61,7 @@ function projectPayload(overrides = {}) {
   }
 }
 
-function mountView(permissions = ['projects.view', 'projects.move', 'projects.create']) {
+function mountView(permissions = ['projects.view', 'projects.move', 'projects.create', 'clients.view']) {
   setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = { name: 'Admin', permissions }

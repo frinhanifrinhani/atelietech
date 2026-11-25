@@ -11,6 +11,7 @@ import { listProjectKanban, moveProject, updateProject } from '@/services/projec
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const canFilterByClient = computed(() => auth.hasPermission('clients.view'))
 
 const stages = ref([])
 const clients = ref([])
@@ -69,7 +70,7 @@ async function loadKanban() {
   try {
     const response = await listProjectKanban({
       search: filters.search || undefined,
-      client_id: filters.clientId || undefined,
+      client_id: canFilterByClient.value ? filters.clientId || undefined : undefined,
       status: filters.status || undefined,
     })
     stages.value = (response.stages || []).map(normalizeStage)
@@ -278,7 +279,7 @@ function closeJustificationModal() {
 watch(() => [filters.search, filters.clientId, filters.status], scheduleLoad)
 
 onMounted(() => {
-  loadClients()
+  if (canFilterByClient.value) loadClients()
   loadKanban()
 })
 
@@ -306,7 +307,7 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
         <label for="kanban_search" class="form-label">Busca</label>
         <input id="kanban_search" v-model.trim="filters.search" type="search" class="form-control" placeholder="Buscar projetos..." />
       </div>
-      <div class="filter-field">
+      <div v-if="canFilterByClient" class="filter-field">
         <label for="kanban_client" class="form-label">Cliente</label>
         <select id="kanban_client" v-model="filters.clientId" class="form-select" :disabled="loadingClients">
           <option value="">Todos</option>

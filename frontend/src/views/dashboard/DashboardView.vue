@@ -66,7 +66,8 @@ const moduleCards = computed(() => [
     description: 'Visualize o fluxo operacional dos projetos por etapa.',
     route: '/projects/kanban',
     icon: 'K',
-    permission: 'projects.view',
+    permission: 'kanban.view',
+    requiresProjects: true,
   },
   {
     title: 'Usuarios',
@@ -96,7 +97,7 @@ const moduleCards = computed(() => [
     icon: 'F',
     permission: 'task_workflow_stages.view',
   },
-].filter((card) => auth.hasPermission(card.permission)))
+].filter((card) => auth.hasPermission(card.permission) && (!card.requiresProjects || auth.hasPermission('projects.view'))))
 </script>
 
 <template>

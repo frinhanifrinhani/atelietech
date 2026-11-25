@@ -18,6 +18,8 @@ class RolePermissionSeeder extends Seeder
     ];
 
     private const PERMISSIONS = [
+        'dashboard.view',
+        'kanban.view',
         'users.view',
         'users.create',
         'users.update',
@@ -140,7 +142,7 @@ class RolePermissionSeeder extends Seeder
             foreach (self::MATRIX as $roleSlug => $permissionSlugs) {
                 if ($roles[$roleSlug]->wasRecentlyCreated) {
                     $roles[$roleSlug]->permissions()->sync(
-                        $permissions->only($permissionSlugs)->pluck('id')->all()
+                        $permissions->only([...$permissionSlugs, 'dashboard.view', 'kanban.view'])->pluck('id')->all()
                     );
                 }
             }

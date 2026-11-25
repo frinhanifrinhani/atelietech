@@ -24,7 +24,7 @@ async function submit() {
 
   try {
     await auth.login(form)
-    router.push(auth.mustChangePassword ? { name: 'change-password' } : route.query.redirect || '/dashboard')
+    router.push(auth.mustChangePassword ? { name: 'change-password' } : route.query.redirect || { name: 'home' })
   } catch (error) {
     errors.value = extractValidationErrors(error)
     message.value = Object.keys(errors.value).length ? '' : extractErrorMessage(error, 'Falha ao autenticar.')

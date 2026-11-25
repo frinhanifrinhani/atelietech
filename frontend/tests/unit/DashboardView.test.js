@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/services/dashboardService', () => ({ getDashboard: vi.fn() }))
 
-const permissions = ['clients.view', 'projects.view', 'tasks.view']
+const permissions = ['clients.view', 'projects.view', 'tasks.view', 'kanban.view']
 const summary = {
   clients: { active: 4 },
   projects: {

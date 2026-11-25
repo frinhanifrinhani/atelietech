@@ -5,7 +5,7 @@ import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { api, extractErrorMessage } from '@/services/api'
 
 const groupNames = {
-  users: 'Usuários', clients: 'Clientes', projects: 'Projetos',
+  dashboard: 'Dashboard', kanban: 'Kanban', users: 'Usuários', clients: 'Clientes', projects: 'Projetos',
   process_stages: 'Etapas do processo', tasks: 'Tarefas', subtasks: 'Subtarefas',
   task_workflow_stages: 'Fluxo das tarefas', attachments: 'Anexos',
 }

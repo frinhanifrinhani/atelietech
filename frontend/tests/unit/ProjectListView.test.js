@@ -73,6 +73,8 @@ describe('ProjectListView', () => {
     await flushPromises()
 
     expect(listProjects).toHaveBeenCalled()
+    expect(listClients).not.toHaveBeenCalled()
+    expect(wrapper.find('#project_client').exists()).toBe(false)
     expect(wrapper.text()).toContain('Portal Alpha')
     expect(wrapper.text()).toContain('Visualizar')
     expect(wrapper.text()).toContain('Tarefas')

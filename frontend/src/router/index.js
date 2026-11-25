@@ -67,12 +67,13 @@ export const routes = [
     children: [
       {
         path: '',
-        redirect: '/dashboard',
+        name: 'home',
       },
       {
         path: 'dashboard',
         name: 'dashboard',
         component: DashboardView,
+        meta: { requiredPermission: 'dashboard.view' },
       },
       {
         path: 'clients',
@@ -108,7 +109,7 @@ export const routes = [
         path: 'projects/kanban',
         name: 'projects.kanban',
         component: ProjectKanbanView,
-        meta: { requiredPermission: 'projects.view' },
+        meta: { requiredPermission: 'kanban.view', additionalPermissions: ['projects.view'] },
       },
       {
         path: 'projects/create',
@@ -210,7 +211,7 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.guestOnly && auth.authenticated) {
-    return { name: auth.mustChangePassword ? 'change-password' : 'dashboard' }
+    return { name: auth.mustChangePassword ? 'change-password' : 'home' }
   }
 
   if (to.meta.requiresAuth && !auth.authenticated) {
@@ -222,16 +223,29 @@ router.beforeEach(async (to) => {
   }
 
   if (to.name === 'change-password' && auth.authenticated && !auth.mustChangePassword) {
-    return { name: 'dashboard' }
+    return { name: 'home' }
   }
 
   if (to.meta.administratorOnly && auth.role?.slug !== 'administrador-geral') {
     return { name: 'forbidden' }
   }
 
-  const requiredPermission = to.meta.requiredPermission
+  if (to.name === 'home') {
+    const destinations = [
+      ['dashboard.view', 'dashboard'],
+      ['projects.view', 'projects.index'],
+      ['clients.view', 'clients.index'],
+      ['users.view', 'users.index'],
+      ['process_stages.view', 'process-stages.index'],
+      ['task_workflow_stages.view', 'task-workflow-stages.index'],
+    ]
+    const destination = destinations.find(([permission]) => auth.hasPermission(permission))
+    return { name: destination?.[1] ?? (auth.role?.slug === 'administrador-geral' ? 'permissions.index' : 'forbidden') }
+  }
 
-  if (requiredPermission && !auth.hasPermission(requiredPermission)) {
+  const requiredPermissions = [to.meta.requiredPermission, ...(to.meta.additionalPermissions ?? [])].filter(Boolean)
+
+  if (requiredPermissions.some((permission) => !auth.hasPermission(permission))) {
     return { name: 'forbidden' }
   }
 

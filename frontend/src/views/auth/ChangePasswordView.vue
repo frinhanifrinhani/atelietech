@@ -66,7 +66,7 @@ async function submit() {
       await auth.changePassword(form)
     }
 
-    router.push({ name: 'dashboard' })
+    router.push({ name: 'home' })
   } catch (error) {
     errors.value = extractValidationErrors(error)
     if (isFirstAccess.value && errors.value.token) openResend()

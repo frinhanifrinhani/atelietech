@@ -27,7 +27,7 @@ async function logout() {
   <div class="app-shell">
     <aside class="app-sidebar">
       <div class="sidebar-brand">
-        <RouterLink class="brand-main" to="/dashboard" aria-label="Ateliê Tech - Dashboard">
+        <RouterLink class="brand-main" to="/" aria-label="Ateliê Tech - Início">
           <img class="brand-logo" :src="logoUrl" alt="" />
           <span class="brand-name">
             <span>Ateliê</span>
@@ -39,7 +39,7 @@ async function logout() {
 
       <nav class="sidebar-nav nav flex-column">
         <div class="sidebar-section-label">Operacao</div>
-        <RouterLink class="nav-link" to="/dashboard">
+        <RouterLink v-if="auth.hasPermission('dashboard.view')" class="nav-link" to="/dashboard">
           <span class="nav-icon">D</span>
           <span>Dashboard</span>
         </RouterLink>
@@ -51,7 +51,7 @@ async function logout() {
           <span class="nav-icon">P</span>
           <span>Projetos</span>
         </RouterLink>
-        <RouterLink v-if="auth.hasPermission('projects.view')" class="nav-link" to="/projects/kanban">
+        <RouterLink v-if="auth.hasPermission('projects.view') && auth.hasPermission('kanban.view')" class="nav-link" to="/projects/kanban">
           <span class="nav-icon">K</span>
           <span>Kanban</span>
         </RouterLink>
