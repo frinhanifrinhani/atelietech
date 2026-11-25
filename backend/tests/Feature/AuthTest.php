@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Mail\WelcomeUserMail;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\RecoverPassword;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -250,6 +252,47 @@ class AuthTest extends TestCase
         $this->postJson('/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
         $this->postJson('/v1/auth/first-access', [...$payload, 'token' => $query['token']])
             ->assertOk()->assertJsonPath('user.must_change_password', false);
+    }
+
+    public function test_password_recovery_replaces_the_password_and_revokes_sessions_only_once(): void
+    {
+        Notification::fake();
+        $user = $this->createUser('desenvolvedor');
+        $pending = $this->createUser('desenvolvedor', ['must_change_password' => true]);
+        $inactive = $this->createUser('desenvolvedor', ['is_active' => false]);
+        $session = $user->createToken('existing')->plainTextToken;
+        $firstAccessToken = Password::broker()->createToken($user);
+
+        $response = $this->postJson('/v1/auth/forgot-password', ['email' => strtoupper($user->email)])->assertOk();
+        foreach ([$user->email, $pending->email, $inactive->email, 'unknown@example.test'] as $email) {
+            $this->postJson('/v1/auth/forgot-password', ['email' => $email])->assertOk()->assertExactJson($response->json());
+        }
+
+        Notification::assertCount(1);
+        $notification = Notification::sent($user, RecoverPassword::class)->sole();
+        $mail = $notification->toMail($user);
+        $url = $mail->viewData['resetUrl'];
+        $this->assertStringContainsString('/reset-password?', $url);
+        $html = view($mail->view[0], $mail->viewData)->render();
+        $text = view($mail->view[1], $mail->viewData)->render();
+        $this->assertStringContainsString('Gerenciamento de Projetos', $html);
+        $this->assertStringContainsString('Redefinir senha', $html);
+        $this->assertStringContainsString('href="'.e($url).'"', $html);
+        $this->assertStringContainsString($url, html_entity_decode($text));
+        $payload = [
+            'email' => $user->email,
+            'token' => $notification->token,
+            'password' => 'NovaSenha123!',
+            'password_confirmation' => 'NovaSenha123!',
+        ];
+
+        $this->postJson('/v1/auth/reset-password', [...$payload, 'token' => $firstAccessToken])
+            ->assertJsonValidationErrors('token');
+        $this->postJson('/v1/auth/reset-password', $payload)->assertOk()->assertJsonMissingPath('token');
+        $this->postJson('/v1/auth/reset-password', $payload)->assertJsonValidationErrors('token');
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->withToken($session)->getJson('/v1/auth/me')->assertUnauthorized();
+        $this->postJson('/v1/auth/login', ['email' => $user->email, 'password' => $payload['password']])->assertOk();
     }
 
     private function createUser(string $roleSlug, array $attributes = []): User

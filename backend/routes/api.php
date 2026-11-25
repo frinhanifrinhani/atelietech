@@ -21,6 +21,8 @@ Route::get('/', fn (): array => [
 ]);
 
 Route::post('auth/login', [AuthController::class, 'login']);
+Route::post('auth/forgot-password', [AuthController::class, 'requestPasswordReset'])->middleware('throttle:5,1');
+Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
 Route::post('auth/first-access', [AuthController::class, 'firstAccess']);
 Route::post('auth/first-access/resend', [AuthController::class, 'resendFirstAccess'])->middleware('throttle:5,1');
 

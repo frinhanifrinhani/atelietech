@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import logoUrl from '@/assets/logo.svg'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
-import { resendFirstAccess } from '@/services/authService'
+import { resendFirstAccess, resetPassword } from '@/services/authService'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -17,10 +17,13 @@ const form = reactive({
 })
 
 const isFirstAccess = computed(() => route.name === 'first-access')
+const isRecovery = computed(() => route.name === 'reset-password')
+const resetting = ref(false)
 const errors = ref({})
 const message = ref('')
 const linkMissing = computed(() => typeof route.query.email !== 'string' || !route.query.email
   || typeof route.query.token !== 'string' || !route.query.token)
+const invalidRecoveryLink = computed(() => isRecovery.value && (linkMissing.value || !!errors.value.token))
 const requestingLink = ref(false)
 const showResend = computed(() => isFirstAccess.value && (linkMissing.value || requestingLink.value))
 const resendEmail = ref(typeof route.query.email === 'string' ? route.query.email : '')
@@ -52,10 +55,19 @@ async function requestLink() {
 }
 
 async function submit() {
+  if (resetting.value) return
+
   errors.value = {}
   message.value = ''
 
   try {
+    if (isRecovery.value) {
+      resetting.value = true
+      await resetPassword({ email: route.query.email, token: route.query.token, ...form })
+      await router.replace({ name: 'login', query: { password_reset: '1' } })
+      return
+    }
+
     if (isFirstAccess.value) {
       await auth.firstAccess({
         email: route.query.email,
@@ -70,7 +82,13 @@ async function submit() {
   } catch (error) {
     errors.value = extractValidationErrors(error)
     if (isFirstAccess.value && errors.value.token) openResend()
+    if (isRecovery.value && errors.value.token) {
+      form.password = ''
+      form.password_confirmation = ''
+    }
     message.value = Object.keys(errors.value).length ? '' : extractErrorMessage(error, 'Nao foi possivel definir a senha.')
+  } finally {
+    resetting.value = false
   }
 }
 </script>
@@ -85,10 +103,15 @@ async function submit() {
           <small>Tech</small>
         </div>
       </div>
-      <p class="text-muted-strong mb-0">{{ showResend ? 'Solicite um novo link de primeiro acesso' : isFirstAccess ? 'Defina sua senha de acesso' : 'Altere sua senha de acesso' }}</p>
+      <p class="text-muted-strong mb-0">{{ showResend ? 'Solicite um novo link de primeiro acesso' : (isFirstAccess || isRecovery) ? 'Defina sua senha de acesso' : 'Altere sua senha de acesso' }}</p>
     </div>
 
-    <template v-if="showResend">
+    <template v-if="invalidRecoveryLink">
+      <p class="alert alert-warning" role="alert">O link de recuperação é inválido ou expirou.</p>
+      <RouterLink class="btn btn-accent w-100" :to="{ name: 'forgot-password' }">Solicitar novo link</RouterLink>
+    </template>
+
+    <template v-else-if="showResend">
       <p v-if="errors.token && !resendMessage" class="alert alert-warning" role="alert">{{ errors.token[0] }}</p>
       <p v-if="resendMessage" class="alert alert-success" role="status">{{ resendMessage }}</p>
       <p v-if="resendError" class="alert alert-danger" role="alert">{{ resendError }}</p>
@@ -136,9 +159,9 @@ async function submit() {
         <div v-if="errors.password_confirmation" class="invalid-feedback">{{ errors.password_confirmation[0] }}</div>
       </div>
 
-      <button type="submit" class="btn btn-accent w-100" :disabled="auth.loading">
-        <span v-if="auth.loading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-        {{ isFirstAccess ? 'Definir senha' : 'Alterar senha' }}
+      <button type="submit" class="btn btn-accent w-100" :disabled="auth.loading || resetting">
+        <span v-if="auth.loading || resetting" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+        {{ isRecovery ? 'Redefinir senha' : isFirstAccess ? 'Definir senha' : 'Alterar senha' }}
       </button>
       <button v-if="isFirstAccess" class="btn btn-link w-100 mt-2" type="button" :disabled="auth.loading" @click="openResend">
         Solicitar novo link

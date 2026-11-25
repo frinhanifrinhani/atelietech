@@ -48,6 +48,9 @@ async function submit() {
       <p class="text-muted-strong mb-0">Acesse sua area de trabalho</p>
     </div>
 
+    <p v-if="route.query.password_reset === '1'" class="alert alert-success" role="status">
+      Senha redefinida. Entre com a nova senha.
+    </p>
     <ErrorAlert :message="message" :errors="errors" />
 
     <form @submit.prevent="submit">
@@ -84,5 +87,9 @@ async function submit() {
         Entrar
       </button>
     </form>
+
+    <RouterLink class="d-block text-center mt-3" :to="{ name: 'forgot-password' }">
+      Esqueci minha senha
+    </RouterLink>
   </section>
 </template>

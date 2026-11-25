@@ -37,6 +37,30 @@ export const routes = [
     ],
   },
   {
+    path: '/forgot-password',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'forgot-password',
+        component: () => import('@/views/auth/ForgotPasswordView.vue'),
+        meta: { guestOnly: true },
+      },
+    ],
+  },
+  {
+    path: '/reset-password',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'reset-password',
+        component: ChangePasswordView,
+        meta: { guestOnly: true },
+      },
+    ],
+  },
+  {
     path: '/change-password',
     component: AuthLayout,
     children: [
