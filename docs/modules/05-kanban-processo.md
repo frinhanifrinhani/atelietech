@@ -40,7 +40,7 @@ GET /v1/projects/kanban
 Permissao exigida:
 
 ```text
-projects.view
+projects.view + kanban.view
 ```
 
 Resposta resumida para visualizacao:
@@ -109,7 +109,7 @@ Permissao exigida para mover:
 projects.move
 ```
 
-Usuarios com `projects.view` sem `projects.move` acessam o quadro em modo somente leitura. Isso inclui o perfil Desenvolvedor, que pode visualizar Projetos e Kanban por contexto de Tarefas, sem permissoes de criacao, edicao, exclusao, inativacao ou movimentacao de Projetos.
+Usuários com `projects.view` e `kanban.view` acessam o quadro. A movimentação exige também `projects.move`. O Desenvolvedor recebe as permissões de visualização na matriz inicial. Os perfis sem `clients.view` continuam podendo abrir o quadro e a lista de projetos conforme suas permissões, com o filtro de Cliente oculto.
 
 ## Rollback E Erros
 
@@ -163,7 +163,7 @@ A tela exibe:
 
 Backend:
 
-- autenticacao e permissao `projects.view` no endpoint Kanban;
+- autenticação e permissões `projects.view` e `kanban.view` no endpoint do Kanban;
 - etapas ativas ordenadas;
 - projetos nas etapas corretas;
 - cliente, status e iteracao na resposta;

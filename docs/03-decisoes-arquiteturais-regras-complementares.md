@@ -259,6 +259,8 @@ Decisoes:
 
 ## 11. Permissoes oficiais
 
+A [administração de permissões](modules/11-administracao-permissoes.md) permite alterar atribuições por perfil com auditoria. O acesso ao Dashboard exige `dashboard.view`. O Kanban de projetos exige `projects.view` e `kanban.view`.
+
 Projetos:
 
 ```text
@@ -281,7 +283,7 @@ Matriz inicial:
 - Gerente: permissoes atuais de clientes, CRUD basico de projetos e operacao completa de tarefas.
 - Product Owner: CRUD basico de projetos e operacao completa de tarefas.
 - Scrum Master: `projects.view`, `projects.move`, `tasks.view`, `tasks.assign`, `tasks.move`.
-- Desenvolvedor: `projects.view`, `tasks.view`, `tasks.move` e permissoes operacionais de subtarefas. `projects.view` autoriza listagem, detalhe e Kanban em modo de visualizacao, sem conceder criacao, edicao, exclusao, inativacao ou movimentacao de Projetos.
+- Desenvolvedor: `projects.view`, `tasks.view`, `tasks.move` e permissoes operacionais de subtarefas. `projects.view` autoriza listagem e detalhe. Com `kanban.view`, autoriza também o quadro em modo de visualização, sem conceder criacao, edicao, exclusao, inativacao ou movimentacao de Projetos.
 
 `projects.start_iteration`, `projects.complete` e `projects.cancel` ficam inicialmente apenas com Administrador Geral ate decisao funcional especifica.
 

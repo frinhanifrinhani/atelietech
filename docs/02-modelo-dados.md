@@ -85,6 +85,8 @@ clients.create
 clients.update
 clients.inactivate
 clients.delete
+dashboard.view
+kanban.view
 projects.view
 projects.create
 projects.update
@@ -144,7 +146,11 @@ Cada usuario possui somente um perfil no MVP.
 
 ## 3.5 `password_reset_tokens`
 
-Tabela padrao do Laravel usada para token/hash de primeiro acesso.
+Tabela padrão do Laravel usada para armazenar o hash do token de primeiro acesso.
+
+`account_recovery_tokens` usa `email` como chave primária e armazena `token` (hash) e `created_at` para recuperação de senha em contas com primeiro acesso concluído.
+
+`user_avatars` armazena uma imagem por conta. `user_id` é chave primária e referência a `users.id` com exclusão em cascata. `image` guarda a URL de dados da foto validada.
 
 ## 3.6 `personal_access_tokens`
 
@@ -193,7 +199,7 @@ SUBTASK / CANCELADA
 
 Clientes atendidos.
 
-Campos: `id`, `status_id`, `company_name`, `document_type`, `document_number`, `phone`, `address`, `email`, `business_area`, `initial_project_summary`, `registered_at`, timestamps, `deleted_at`.
+Campos: `id`, `status_id`, `company_name`, `document_type`, `document_number`, `phone`, `address`, `postal_code`, `street`, `city`, `state`, `email`, `business_area`, `initial_project_summary`, `registered_at`, timestamps, `deleted_at`.
 
 Constraints:
 

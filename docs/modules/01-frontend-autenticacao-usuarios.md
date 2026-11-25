@@ -34,6 +34,12 @@ frontend/src
 └── views/users
 ```
 
+## Dependências e atualização local
+
+O Git ignora `frontend/package-lock.json`. Em um checkout novo, execute `npm install` no diretório `frontend` para instalar as dependências e gerar o lockfile local.
+
+Em instalações existentes, execute `php artisan migrate` no diretório `backend` antes de usar os novos campos de endereço, permissões, recuperação de senha e foto de perfil. Configure o serviço de e-mail e `FRONTEND_URL` para os links de primeiro acesso e recuperação.
+
 ## Configuracao de ambiente
 
 A URL da API deve ser definida por:
@@ -50,6 +56,10 @@ Endpoints consumidos com base `http://api.atelietech.local/v1`:
 
 - `POST /auth/login`
 - `POST /auth/first-access`
+- `POST /auth/first-access/resend`
+- `POST /auth/forgot-password`
+- `POST /auth/reset-password`
+- `POST /auth/profile/avatar`
 - `POST /auth/logout`
 - `GET /auth/me`
 - `PUT /auth/change-password`
@@ -109,6 +119,10 @@ Rotas frontend implementadas:
 
 - `/login`
 - `/first-access`
+- `/forgot-password`
+- `/reset-password`
+- `/profile`
+- `/permissions`
 - `/change-password`
 - `/dashboard`
 - `/users`
@@ -122,7 +136,7 @@ Rotas internas usam `requiresAuth`.
 
 Quando `must_change_password` estiver verdadeiro, o guard redireciona o usuario autenticado para `/change-password` e bloqueia as demais rotas internas ate a troca ser concluida. A rota `/change-password` exige autenticacao e possui `allowsPasswordChange`.
 
-A rota `/first-access` e publica/guest e recebe `email` e `token` pela query string do link enviado por e-mail. Ela reutiliza a tela de definicao de senha e chama `POST /auth/first-access`; ao concluir, a sessao e iniciada com o token retornado e o usuario segue para o dashboard.
+A rota `/first-access` e publica/guest e recebe `email` e `token` pela query string do link enviado por e-mail. Ela reutiliza a tela de definicao de senha e chama `POST /auth/first-access`; ao concluir, a sessao e iniciada com o token retornado e o usuário segue para o Dashboard ou para outro módulo autorizado. Se o link estiver ausente, inválido ou expirado, a tela oferece o reenvio e preenche o e-mail quando disponível.
 
 Rotas de usuarios usam `requiredPermission`:
 
@@ -138,7 +152,10 @@ A autorizacao visual usa exclusivamente permissoes efetivas retornadas pelo back
 - Login
 - Primeiro acesso por link unico
 - Troca obrigatoria de senha
-- Dashboard simples
+- [Dashboard](10-dashboard-visao-gerencial.md) com indicadores e gráficos.
+- **Esqueci minha senha** no login, com solicitação de link por e-mail e retorno ao login após redefinir a senha.
+- **Meu perfil** no menu do avatar, com troca de senha mediante confirmação da senha atual e edição de foto com prévia.
+- [Administração → Permissões](11-administracao-permissoes.md) com grupos por área em uma grade responsiva.
 - Listagem de usuarios
 - Cadastro de usuario
 - Edicao de usuario
@@ -160,6 +177,10 @@ A listagem de usuarios possui barra operacional no mesmo padrao de Clientes:
 Datas exibidas no frontend sao formatadas no padrao `dd/mm/yyyy`.
 
 O layout administrativo utiliza a logo azul do Atelie Tech em `frontend/src/assets/logo.svg`. Na sidebar, o conjunto logo + nome e link para `/dashboard`, com o subtitulo `Workspace` abaixo da marca.
+
+Na lista e nos detalhes de Usuários, a situação distingue **Ativo**, **Primeiro acesso pendente** e **Inativo**. A listagem oferece os três filtros.
+
+O seletor de foto aceita JPG, PNG ou WebP de até 20 MB. O navegador ajusta a imagem para no máximo 480 pixels no maior lado antes do envio, preservando a proporção. Após salvar, o avatar é atualizado no cabeçalho e na barra lateral. Para contas sem foto, a interface exibe as iniciais.
 
 ## Componentes
 

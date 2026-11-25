@@ -27,6 +27,7 @@ Migrations criadas:
 - `2026_08_24_000006_create_clients_table.php`
 - `2026_08_24_000007_create_audit_logs_table.php`
 - `2026_08_24_000008_add_module_02_check_constraints.php`
+- `2026_09_18_000001_add_address_fields_to_clients_table.php`
 
 Tabelas criadas no schema PostgreSQL `atelie-tech`:
 
@@ -70,7 +71,8 @@ Campos:
 - `document_type`
 - `document_number`
 - `phone`
-- `address`
+- `address` para número, complemento ou endereço legado
+- `postal_code`, `street`, `city` e `state`
 - `email`
 - `business_area`
 - `initial_project_summary`
@@ -198,6 +200,12 @@ Permissoes:
 - `clients.delete`: exclusao logica
 
 Decisao tecnica: a reativacao usa a mesma permissao `clients.inactivate`, pois a matriz oficial nao possui `clients.activate`.
+
+## Endereço e CEP
+
+Nos formulários de cadastro e edição, ao digitar oito dígitos no CEP, o navegador consulta o ViaCEP e preenche Rua, Cidade e Estado (UF) quando disponíveis. Os campos permanecem editáveis. CEP inexistente, rua ausente na resposta ou falha de rede permitem continuar com preenchimento manual. O CEP é armazenado sem máscara e o conteúdo anterior de `address` é preservado.
+
+A API aceita `postal_code` com oito dígitos, `street` com até 255 caracteres, `city` com até 150 e `state` com dois caracteres. Os campos são opcionais. A UF é normalizada em maiúsculas.
 
 ## Validacao CPF/CNPJ
 

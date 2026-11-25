@@ -138,7 +138,8 @@ DELETE /v1/projects/{project}
 
 Permissoes:
 
-- `projects.view`: listagem, detalhe, historico e Kanban de Projetos
+- `projects.view`: listagem, detalhe e histórico de Projetos
+- `kanban.view`: acesso ao Kanban de Projetos em conjunto com `projects.view`
 - `projects.create`: cadastro
 - `projects.update`: edicao cadastral
 - `projects.move`: movimentacao de etapa

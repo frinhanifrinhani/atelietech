@@ -1,6 +1,6 @@
 # Modulo 01 - Autenticacao, Usuarios, Papeis e Permissoes
 
-Fonte funcional: `docs/01-especificacao-mvp.md`, `docs/02-modelo-dados.md` e `docs/03-modulos-mvp.md`.
+Fonte funcional: `docs/01-especificacao-mvp.md`, `docs/02-modelo-dados.md` e `docs/03-decisoes-arquiteturais-regras-complementares.md`.
 
 ## Escopo implementado
 
@@ -11,7 +11,8 @@ Fonte funcional: `docs/01-especificacao-mvp.md`, `docs/02-modelo-dados.md` e `do
 - Autorizacao por permissoes efetivas em `roles -> role_permissions -> permissions`.
 - Nenhuma decisao de autorizacao baseada no nome do papel.
 - Cadastro administrativo de usuarios com link unico de primeiro acesso enviado por e-mail.
-- Nenhum modulo de clientes, projetos, status, tarefas, subtarefas ou anexos implementado nesta etapa.
+- Recuperação de senha, reenvio de primeiro acesso e edição de foto e senha da própria conta.
+- [Administração de permissões por perfil](11-administracao-permissoes.md).
 
 ## Tabelas do modulo
 
@@ -19,7 +20,9 @@ Fonte funcional: `docs/01-especificacao-mvp.md`, `docs/02-modelo-dados.md` e `do
 - `permissions`
 - `role_permissions`
 - `users`
-- `password_reset_tokens`
+- `password_reset_tokens` para primeiro acesso
+- `account_recovery_tokens` para recuperação de senha
+- `user_avatars` para fotos de perfil
 - `personal_access_tokens`
 
 As tabelas padrao de infraestrutura do Laravel, como cache, jobs e sessoes, podem existir por scaffold, mas nao representam modulos funcionais do MVP.
@@ -30,15 +33,27 @@ As tabelas padrao de infraestrutura do Laravel, como cache, jobs e sessoes, pode
 
 - `POST /v1/auth/login`
 - `POST /v1/auth/first-access`
+- `POST /v1/auth/first-access/resend`
+- `POST /v1/auth/forgot-password`
+- `POST /v1/auth/reset-password`
 - `POST /v1/auth/logout`
 - `GET /v1/auth/me`
 - `PUT /v1/auth/change-password`
+- `POST /v1/auth/profile/avatar`
 
 Usuarios inativos nao podem fazer login. Caso um usuario autenticado seja inativado, as proximas requisicoes autenticadas sao rejeitadas com HTTP 401 e o token atual e revogado.
 
 O endpoint publico `POST /v1/auth/first-access` recebe `email`, `token`, `password` e `password_confirmation`. Ele valida o token gerado no cadastro, define a senha do usuario, remove o token de primeiro acesso, marca `must_change_password = false`, revoga tokens anteriores e retorna novo token Sanctum.
 
 Usuarios com `must_change_password = true` por fluxo autenticado podem fazer login, consultar `/v1/auth/me`, alterar senha em `/v1/auth/change-password` e fazer logout. Demais rotas protegidas retornam HTTP 403 ate a troca da senha.
+
+### Reenvio, recuperação e perfil
+
+- `POST /v1/auth/first-access/resend` recebe `email` e envia novo link para uma conta ativa com primeiro acesso pendente. O novo token substitui o anterior.
+- `POST /v1/auth/forgot-password` recebe `email` e envia o link `/reset-password` para contas ativas que concluíram o primeiro acesso. Ambos os pedidos de envio retornam confirmação genérica e têm limites por IP e por conta.
+- `POST /v1/auth/reset-password` recebe `email`, `token`, `password` e `password_confirmation`. O token de recuperação expira em 60 minutos e é consumido uma única vez. A redefinição revoga as sessões anteriores e exige novo login.
+- `PUT /v1/auth/change-password` exige `current_password` na troca voluntária. O fluxo de troca obrigatória mantém a validação existente. A API revoga tokens anteriores e devolve um novo token para a sessão atual.
+- `POST /v1/auth/profile/avatar` recebe `avatar` em `multipart/form-data`. O endpoint exige sessão ativa e primeiro acesso concluído e altera apenas a foto da própria conta. A API aceita JPG, PNG e WebP de até 1 MB e 4096 × 4096 pixels. `GET /v1/auth/me` retorna a foto da própria conta no campo `avatar`.
 
 ### Usuarios
 
@@ -64,7 +79,7 @@ page
 Regras dos parametros:
 
 - `search`: busca por nome, e-mail ou nome do perfil.
-- `status`: aceita `active` ou `inactive`; vazio retorna todos.
+- `status`: aceita `active` (conta ativa com senha inicial definida), `pending` (conta ativa com `must_change_password = true`) ou `inactive` (conta desativada). Vazio retorna todos.
 - `sort`: aceita `name`, `email`, `role` ou `created_at`; valores invalidos usam `name`.
 - `direction`: aceita `asc` ou `desc`; valores invalidos usam `asc`.
 - `per_page`: aceita apenas `5`, `10`, `25` ou `50`; o padrao e `10`.
@@ -100,7 +115,9 @@ Esse usuario inicial permanece com `must_change_password = false`.
 
 O arquivo `.env` permanece ignorado pelo Git. O `.env.example` contem apenas os nomes das variaveis, sem valores reais.
 
-## Matriz de permissoes
+## Matriz inicial de permissões
+
+Os perfis padrão incluem `dashboard.view` e `kanban.view`. As permissões dos perfis ativos podem ser ajustadas em [Administração → Permissões](11-administracao-permissoes.md).
 
 - Administrador Geral: todas as permissoes oficiais cadastradas.
 - Gerente: `clients.view`, `clients.create`, `clients.update`, `clients.delete`, `projects.view`, `projects.create`, `projects.update`, `projects.delete`, `tasks.view`, `tasks.create`, `tasks.update`, `tasks.assign`, `tasks.move`, `tasks.delete`.
@@ -153,7 +170,7 @@ MAIL_FROM_ADDRESS
 MAIL_FROM_NAME
 ```
 
-`FRONTEND_URL` define a origem do link `/first-access?email=...&token=...`. O remetente deve ser configurado por `MAIL_FROM_ADDRESS` e `MAIL_FROM_NAME`; em ambientes do Ateliê Tech, `MAIL_FROM_NAME` deve identificar o produto como `Ateliê Tech`. Não hardcodar endereço real de remetente em Mailables ou templates.
+A recuperação usa `emails.password-recovery` e `emails.password-recovery-text`, com o mesmo layout HTML e um link alternativo em texto. `FRONTEND_URL` define a origem dos links `/first-access` e `/reset-password`. O remetente deve ser configurado por `MAIL_FROM_ADDRESS` e `MAIL_FROM_NAME`; em ambientes do Ateliê Tech, `MAIL_FROM_NAME` deve identificar o produto como `Ateliê Tech`. Não hardcodar endereço real de remetente em Mailables ou templates.
 
 Novos e-mails transacionais devem reutilizar `emails.layouts.atelie-tech` sempre que aplicável, criando apenas o template de conteúdo específico e, quando necessário, sua versão em texto puro. Evitar novos e-mails HTML completamente independentes para preservar consistência visual.
 

@@ -24,7 +24,7 @@ Tarefas de iterações anteriores participam dos indicadores e da distribuição
 
 ## API e permissões
 
-`GET /v1/dashboard` usa a proteção Sanctum e as regras vigentes de conta ativa e troca de senha. O endpoint retorna `data` com as seções autorizadas. Um perfil sem as permissões abaixo recebe `{"data":{}}`.
+`GET /v1/dashboard` usa a proteção Sanctum e as regras vigentes de conta ativa e troca de senha. A página e a API exigem `dashboard.view`. Sem essa permissão, o menu oculta o Dashboard e a API retorna `403`. O login direciona o usuário para outro módulo autorizado quando disponível. Com acesso ao Dashboard, o endpoint retorna `data` com as seções autorizadas. Um perfil sem as permissões de conteúdo abaixo recebe `{"data":{}}`.
 
 | Permissão | Conteúdo |
 | --- | --- |
@@ -71,7 +71,7 @@ A chave `client` é omitida sem `clients.view`. Para quem tem acesso, o valor é
 
 O Controller delega ao Service, que resolve permissões antes das consultas. O Repository usa agregações SQL via relações Eloquent, com carregamento em lote da etapa e do cliente dos projetos recentes. A consulta busca um 11º projeto apenas para determinar `has_more`. Com todas as permissões e projetos com relações, são até sete consultas de dados do Dashboard, além das consultas de autenticação e autorização.
 
-A tela Vue faz uma chamada via Axios e usa estado local. Os cartões se adaptam à largura da tela e as barras horizontais Bootstrap exibem rótulos e contagens, inclusive zero. A tabela responsiva usa as rotas existentes de detalhe e listagem. O link “Ver todos os projetos” aparece quando há mais de dez projetos ativos. A tela preserva os atalhos autorizados e oferece estados de carregamento, ausência de dados e erro com nova tentativa.
+A tela Vue faz uma chamada via Axios e usa estado local. Os cartões se adaptam à largura da tela. Projetos por etapa usam barras horizontais com contagens, inclusive zero. Tarefas por status usam um gráfico de rosca com o total no centro e uma legenda com cores e contagens. A tabela responsiva usa as rotas existentes de detalhe e listagem. O link “Ver todos os projetos” aparece quando há mais de dez projetos ativos. A tela preserva os atalhos autorizados e oferece estados de carregamento, ausência de dados e erro com nova tentativa.
 
 O escopo do MVP é leitura do estado atual. Histórico analítico, filtros por período, SLA, produtividade, exportação e métricas de subtarefas ou anexos ficam fora do módulo. A API lê os dados operacionais diretamente, sem persistir métricas ou gerar auditoria de acesso.
 

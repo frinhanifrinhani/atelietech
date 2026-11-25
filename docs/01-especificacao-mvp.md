@@ -73,6 +73,8 @@ Usuarios criados pelo fluxo administrativo recebem e-mail com link unico de prim
 
 ---
 
+Links de primeiro acesso expirados podem ser reenviados. Contas ativas que já concluíram o primeiro acesso podem recuperar a senha via e-mail. Em **Meu perfil**, o usuário pode alterar a foto e confirmar a senha atual para definir uma nova. Consulte o [módulo de autenticação e usuários](modules/01-autenticacao-usuarios.md).
+
 ## 3. Banco de dados
 
 O banco de dados sera PostgreSQL. Toda criacao ou alteracao estrutural deve ser feita por Laravel Migrations. Migrations historicas ja aplicadas nao devem ser reescritas silenciosamente; mudancas estruturais posteriores usam migrations incrementais.
@@ -104,6 +106,8 @@ User -> Role -> Permissions
 Nao deve haver regra baseada no nome do perfil. Administrador Geral tambem recebe acesso por `role_permissions`.
 
 ## 4.3 Permissoes oficiais
+
+O Administrador Geral edita as permissões dos demais perfis ativos em [Administração → Permissões](modules/11-administracao-permissoes.md). O Dashboard exige `dashboard.view`. O Kanban de projetos exige `kanban.view` em conjunto com `projects.view`.
 
 Usuarios:
 
@@ -303,11 +307,13 @@ Subtarefa -> SUBTASK / PENDENTE
 
 ## 6. Clientes
 
-Um cliente pode possuir varios projetos. O cadastro aceita CPF ou CNPJ por `document_type` e `document_number`, telefone, endereco, e-mail obrigatorio, ramo de atividade, resumo inicial, data de cadastro e status.
+Um cliente pode possuir varios projetos. O cadastro aceita CPF ou CNPJ por `document_type` e `document_number`, telefone, CEP, rua, cidade, UF, complemento, e-mail obrigatorio, ramo de atividade, resumo inicial, data de cadastro e status.
 
 Documento fiscal e obrigatorio, numerico, validado por digitos verificadores e unico por tipo e numero. E-mail e obrigatorio, com formato valido, sem unicidade obrigatoria.
 
 ---
+
+O cadastro e a edição consultam o ViaCEP após o preenchimento dos oito dígitos do CEP. Rua, cidade e UF podem ser preenchidas manualmente.
 
 ## 7. Projetos e iteracoes
 
@@ -728,7 +734,9 @@ Modulo 09 - Anexos:
 - exclusao logica preservando arquivo fisico;
 - auditoria de upload e exclusao.
 
-Modulos posteriores: auditoria ampliada.
+Módulo 10 - [Dashboard](modules/10-dashboard-visao-gerencial.md) com indicadores, gráficos de projetos e tarefas e lista de projetos em andamento.
+
+[Administração de permissões](modules/11-administracao-permissoes.md) com edição por perfil e auditoria.
 
 ---
 
