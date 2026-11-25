@@ -57,10 +57,16 @@ class AuthenticationService
     }
 
     /** @return array{user: User, token: string, permissions: array<int, string>} */
-    public function changePassword(User $user, string $password): array
+    public function changePassword(User $user, string $password, ?string $currentPassword): array
     {
-        $updated = DB::transaction(function () use ($user, $password): User {
+        $updated = DB::transaction(function () use ($user, $password, $currentPassword): User {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
+            if (! $user->must_change_password && ($currentPassword === null || ! Hash::check($currentPassword, $user->password))) {
+                throw ValidationException::withMessages([
+                    'current_password' => ['Informe a senha atual correta.'],
+                ]);
+            }
+
             $updatedUser = $this->users->update($user, [
                 'password' => $password,
                 'must_change_password' => false,

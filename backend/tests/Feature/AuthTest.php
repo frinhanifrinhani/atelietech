@@ -295,6 +295,28 @@ class AuthTest extends TestCase
         $this->postJson('/v1/auth/login', ['email' => $user->email, 'password' => $payload['password']])->assertOk();
     }
 
+    public function test_profile_password_change_requires_current_password_and_rotates_the_session(): void
+    {
+        $user = $this->createUser('desenvolvedor');
+        $oldToken = $user->createToken('existing')->plainTextToken;
+        $payload = ['password' => 'NovaSenha123!', 'password_confirmation' => 'NovaSenha123!'];
+
+        $this->withToken($oldToken)->putJson('/v1/auth/change-password', $payload)
+            ->assertJsonValidationErrors('current_password');
+        $this->putJson('/v1/auth/change-password', [...$payload, 'current_password' => 'incorreta'])
+            ->assertJsonValidationErrors('current_password');
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
+
+        $response = $this->putJson('/v1/auth/change-password', [...$payload, 'current_password' => 'password'])
+            ->assertOk()->assertJsonStructure(['token']);
+        $this->assertTrue(Hash::check($payload['password'], $user->fresh()->password));
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($oldToken)->getJson('/v1/auth/me')->assertUnauthorized();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($response->json('token'))->getJson('/v1/auth/me')->assertOk();
+    }
+
     private function createUser(string $roleSlug, array $attributes = []): User
     {
         $role = Role::query()->where('slug', $roleSlug)->firstOrFail();

@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import logoUrl from '@/assets/logo.svg'
 import ErrorAlert from '@/components/ErrorAlert.vue'
+import PageHeader from '@/components/PageHeader.vue'
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { resendFirstAccess, resetPassword } from '@/services/authService'
 import { useAuthStore } from '@/stores/auth'
@@ -12,11 +13,14 @@ const route = useRoute()
 const router = useRouter()
 
 const form = reactive({
+  current_password: '',
   password: '',
   password_confirmation: '',
 })
 
 const isFirstAccess = computed(() => route.name === 'first-access')
+const isProfile = computed(() => route.name === 'profile')
+const success = ref(false)
 const isRecovery = computed(() => route.name === 'reset-password')
 const resetting = ref(false)
 const errors = ref({})
@@ -55,7 +59,9 @@ async function requestLink() {
 }
 
 async function submit() {
-  if (resetting.value) return
+  if (resetting.value || auth.loading) return
+
+  success.value = false
 
   errors.value = {}
   message.value = ''
@@ -75,7 +81,13 @@ async function submit() {
         ...form,
       })
     } else {
-      await auth.changePassword(form)
+      const { current_password, ...passwordFields } = form
+      await auth.changePassword(isProfile.value ? { current_password, ...passwordFields } : passwordFields)
+      if (isProfile.value) {
+        Object.assign(form, { current_password: '', password: '', password_confirmation: '' })
+        success.value = true
+        return
+      }
     }
 
     router.push({ name: 'home' })
@@ -94,8 +106,10 @@ async function submit() {
 </script>
 
 <template>
-  <section class="auth-panel p-4 p-sm-5">
-    <div class="mb-4">
+  <PageHeader v-if="isProfile" title="Meu perfil" subtitle="Altere a senha da sua conta." />
+  <section :class="isProfile ? 'panel p-4 profile-password-panel' : 'auth-panel p-4 p-sm-5'">
+    <h2 v-if="isProfile" class="h5 mb-3">Alterar senha</h2>
+    <div v-else class="mb-4">
       <div class="d-flex align-items-center gap-2 mb-3">
         <img class="brand-logo brand-logo--lg" :src="logoUrl" alt="" />
         <div class="auth-brand-name">
@@ -128,7 +142,16 @@ async function submit() {
     </template>
 
     <form v-else @submit.prevent="submit">
+      <p v-if="success" class="alert alert-success" role="status">Senha alterada com sucesso.</p>
       <ErrorAlert :message="message" :errors="errors" />
+
+      <div v-if="isProfile" class="mb-3">
+        <label for="current-password" class="form-label">Senha atual</label>
+        <input id="current-password" v-model="form.current_password" type="password"
+          class="form-control" :class="{ 'is-invalid': errors.current_password }"
+          autocomplete="current-password" required />
+        <div v-if="errors.current_password" class="invalid-feedback">{{ errors.current_password[0] }}</div>
+      </div>
       <div class="mb-3">
         <label for="password" class="form-label">Nova senha</label>
         <input
@@ -169,3 +192,9 @@ async function submit() {
     </form>
   </section>
 </template>
+
+<style scoped>
+.profile-password-panel {
+  max-width: 34rem;
+}
+</style>

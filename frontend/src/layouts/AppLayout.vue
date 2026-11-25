@@ -105,13 +105,18 @@ async function logout() {
           <button class="header-icon-button" type="button" aria-label="Notificacoes" disabled>
             <span class="notification-dot"></span>
           </button>
-          <div class="header-user d-none d-md-flex">
-            <div class="avatar-initials avatar-initials--sm">{{ initials || 'U' }}</div>
-            <span>{{ userName }}</span>
+          <div class="dropdown">
+            <button class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center gap-2"
+              type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Meu perfil">
+              <span class="avatar-initials avatar-initials--sm" aria-hidden="true">{{ initials || 'U' }}</span>
+              <span class="d-none d-md-inline">{{ userName }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><RouterLink class="dropdown-item" :to="{ name: 'profile' }">Meu perfil</RouterLink></li>
+              <li><hr class="dropdown-divider" /></li>
+              <li><button type="button" class="dropdown-item" :disabled="auth.loading" @click="logout">Sair</button></li>
+            </ul>
           </div>
-          <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="auth.loading" @click="logout">
-            Sair
-          </button>
         </div>
       </header>
 

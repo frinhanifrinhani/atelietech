@@ -48,6 +48,7 @@ class AuthController extends Controller
         $result = $this->authentication->changePassword(
             $request->user(),
             $request->string('password')->toString(),
+            $request->validated('current_password'),
         );
 
         return response()->json([

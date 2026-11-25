@@ -94,6 +94,11 @@ export const routes = [
         name: 'home',
       },
       {
+        path: 'profile',
+        name: 'profile',
+        component: ChangePasswordView,
+      },
+      {
         path: 'dashboard',
         name: 'dashboard',
         component: DashboardView,
