@@ -10,54 +10,39 @@
       </a>
 
       <nav class="nav-links" aria-label="Navegação principal">
-        <a href="#metodo">Método</a>
         <a href="#solucoes">Soluções</a>
+        <a href="#metodo">Método</a>
         <a href="#hub">Ateliê Hub</a>
-        <a href="#contato">Contato</a>
       </nav>
 
-      <a class="topbar-action" href="#contato">Conte seu problema</a>
+      <a class="topbar-action" href="#contato">Contato</a>
     </header>
 
     <main>
       <section id="inicio" class="hero-section">
         <div class="hero-copy">
-          <p class="eyebrow">Software sob medida para pequenas e médias empresas</p>
-          <h1>Seu negócio não precisa se adaptar ao software.</h1>
+          <h1>Sistemas sob medida para pequenas e médias empresas</h1>
           <p class="hero-lead">
-            O software é que deve se adaptar ao seu negócio. A Ateliê Tech entende sua operação,
-            identifica oportunidades e constrói soluções digitais junto com você.
+            Seu negócio não precisa se adaptar ao software. Criamos sistemas para organizar sua operação, reduzir retrabalho e conectar as ferramentas que sua equipe já usa.
           </p>
           <div class="hero-actions">
-            <a class="primary-action" href="#contato">Conte-nos o seu problema</a>
-            <a class="secondary-action" href="#metodo">Ver como trabalhamos</a>
-          </div>
-        </div>
-
-        <div class="hero-panel" aria-label="Fluxo de atendimento da Ateliê Tech">
-          <div class="panel-header">
-            <span>Ateliê Tech</span>
-            <strong>Diagnóstico ativo</strong>
-          </div>
-          <div class="workflow">
-            <article v-for="step in workflow" :key="step.title" class="workflow-item">
-              <span>{{ step.number }}</span>
-              <div>
-                <strong>{{ step.title }}</strong>
-                <p>{{ step.text }}</p>
-              </div>
-            </article>
+            <a class="primary-action" href="#contato">Conversar sobre meu projeto</a>
+            <a class="secondary-action" href="#solucoes">Ver exemplos de soluções</a>
           </div>
         </div>
       </section>
 
-      <section class="intro-band">
-        <div>
-          <strong>Software pensado para o seu negócio.</strong>
-          <p>
-            Não somos uma fábrica de requisitos. Somos um ateliê: antes de construir, entendemos
-            contexto, pessoas, rotina, gargalos e objetivos.
-          </p>
+      <section id="solucoes" class="section-block">
+        <div class="section-heading">
+          <p class="eyebrow">Soluções</p>
+          <h2>O que podemos resolver na sua operação</h2>
+        </div>
+
+        <div class="solution-grid">
+          <article v-for="solution in solutions" :key="solution.title">
+            <h3>{{ solution.title }}</h3>
+            <p>{{ solution.text }}</p>
+          </article>
         </div>
       </section>
 
@@ -76,84 +61,26 @@
         </div>
       </section>
 
-      <section id="solucoes" class="section-block split-section">
-        <div class="section-heading">
-          <p class="eyebrow">Soluções</p>
-          <h2>Construímos o que melhora a operação.</h2>
+      <section id="hub" class="hub-section">
+        <div class="hub-copy">
+          <p class="eyebrow">Um exemplo da nossa operação</p>
+          <h2>Ateliê Hub</h2>
           <p>
-            Cada projeto começa pequeno o bastante para validar valor e sério o bastante para virar
-            base de crescimento.
+            Criamos e usamos o Ateliê Hub para acompanhar clientes, projetos e tarefas em um só lugar.
+            No painel, a equipe vê em que etapa estão os projetos e quais tarefas ainda estão abertas.
           </p>
         </div>
 
-        <div class="solution-list">
-          <article v-for="solution in solutions" :key="solution">
-            <span></span>
-            <p>{{ solution }}</p>
-          </article>
-        </div>
-      </section>
-
-      <section id="hub" class="hub-section">
-        <div class="hub-content">
-          <div class="hub-copy">
-            <p class="eyebrow">Nosso primeiro cliente somos nós</p>
-            <h2>Ateliê Hub</h2>
-            <p>
-              O próprio Ateliê usa um sistema interno para organizar contatos, oportunidades,
-              diagnósticos, propostas, contratos, tarefas e evolução dos projetos.
-            </p>
-            <p>
-              Ele nasce como MVP e evolui com problemas reais, exatamente como faremos com os
-              clientes.
-            </p>
-          </div>
-
-          <div class="hub-board" aria-label="Pipeline resumido do Ateliê Hub">
-            <article v-for="column in hubColumns" :key="column.title">
-              <strong>{{ column.title }}</strong>
-              <span>{{ column.count }}</span>
-            </article>
-          </div>
-        </div>
-
-        <div class="cycle-flow" aria-label="Ciclo de evolução contínua do Ateliê Hub">
-          <div class="cycle-heading">
-            <strong>Ciclo Ateliê Tech</strong>
-            <span>Da primeira conversa à evolução contínua</span>
-          </div>
-          <div class="cycle-map">
-            <div class="cycle-wheel">
-              <div class="cycle-center">
-                <strong>aprender, ajustar e evoluir continuamente</strong>
-              </div>
-              <ol>
-                <li
-                  v-for="stage in lifecycleStages"
-                  :key="stage.title"
-                  :style="{ '--angle': stage.angle, '--reverse-angle': stage.reverseAngle }"
-                >
-                  <span class="cycle-segment">
-                    <component :is="stage.icon" :size="26" stroke-width="2.2" aria-hidden="true" />
-                    <strong>{{ stage.number }}</strong>
-                    <span>{{ stage.title }}</span>
-                  </span>
-                </li>
-              </ol>
-            </div>
-          </div>
-          <div class="cycle-mobile">
-            <ol>
-              <li v-for="(stage, index) in lifecycleStages" :key="stage.title">
-                <span class="cycle-step">{{ stage.title }}</span>
-                <span class="cycle-arrow" aria-hidden="true">{{ index === lifecycleStages.length - 1 ? '↻' : '↓' }}</span>
-              </li>
-            </ol>
-            <div class="cycle-center">
-              <strong>aprender, ajustar e evoluir continuamente</strong>
-            </div>
-          </div>
-        </div>
+        <figure class="hub-preview">
+          <img
+            :src="hubDashboard"
+            width="1440"
+            height="1050"
+            loading="lazy"
+            alt="Painel do Ateliê Hub com indicadores de clientes, projetos e tarefas e gráficos por etapa e status"
+          />
+          <figcaption>Painel do Ateliê Hub com dados fictícios de demonstração.</figcaption>
+        </figure>
       </section>
 
       <section class="section-block proof-section">
@@ -180,10 +107,9 @@
       <section id="contato" class="contact-section">
         <div>
           <p class="eyebrow">Vamos começar pelo diagnóstico</p>
-          <h2>Conte-nos o problema que sua empresa precisa resolver.</h2>
+          <h2>Vamos conversar sobre seu projeto</h2>
           <p>
-            Você não precisa chegar com uma especificação pronta. Traga o contexto, os sintomas e
-            os objetivos. O primeiro trabalho é descobrir a solução certa.
+            Conte como sua equipe trabalha hoje e o que você gostaria de melhorar. Sua mensagem abre uma conversa com a Ateliê Tech no WhatsApp.
           </p>
         </div>
         <form class="contact-form" @submit.prevent="openWhatsApp">
@@ -192,17 +118,20 @@
             <input type="text" name="name" autocomplete="name" maxlength="120" required placeholder="Seu nome" />
           </label>
           <label>
-            Empresa
+            Empresa (opcional)
             <input type="text" name="company" autocomplete="organization" maxlength="120" placeholder="Nome da empresa" />
           </label>
           <label>
-            Problema principal
+            O que você gostaria de melhorar?
             <textarea name="problem" rows="4" maxlength="1000" required placeholder="Ex.: controlamos entregas por planilhas e WhatsApp"></textarea>
           </label>
           <div hidden>
             <label>Site <input name="website" autocomplete="off" tabindex="-1" /></label>
           </div>
-          <button type="submit" :disabled="contactPending">
+          <button class="whatsapp-action" type="submit" :disabled="contactPending">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+              <path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.25-.46-2.38-1.47-.88-.79-1.48-1.77-1.65-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51l-.57-.01c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.49s1.07 2.89 1.22 3.09c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35M12.04 21.8a9.75 9.75 0 0 1-4.98-1.37l-.36-.22-3.7.97.99-3.6-.24-.37A9.78 9.78 0 1 1 12.04 21.8m8.32-18.12A11.75 11.75 0 0 0 1.9 17.87L.23 24l6.26-1.64a11.74 11.74 0 0 0 5.55 1.41h.01A11.76 11.76 0 0 0 20.36 3.68"/>
+            </svg>
             {{ contactPending ? 'Preparando mensagem…' : 'Continuar no WhatsApp' }}
           </button>
           <small>Revise e envie a mensagem no WhatsApp.</small>
@@ -215,15 +144,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import {
-  ClipboardList,
-  Code2,
-  LayoutPanelTop,
-  Rocket,
-  SearchCheck,
-  RefreshCw,
-  Wrench,
-} from '@lucide/vue'
+import hubDashboard from './assets/atelie-hub-dashboard.jpg'
 
 const apiHost = (import.meta.env.VITE_API_HOST ?? '').trim().replace(/\/+$/, '')
 const contactUrl = `${apiHost}/v1/contact/whatsapp`
@@ -265,24 +186,6 @@ async function openWhatsApp(event) {
   }
 }
 
-const workflow = [
-  {
-    number: '01',
-    title: 'Escuta',
-    text: 'Entendemos rotina, gargalos e objetivos antes de propor tecnologia.',
-  },
-  {
-    number: '02',
-    title: 'Diagnóstico',
-    text: 'Mapeamos prioridades e desenhamos um MVP com valor prático.',
-  },
-  {
-    number: '03',
-    title: 'Construção',
-    text: 'Desenvolvemos, validamos e evoluímos junto com a operação.',
-  },
-]
-
 const method = [
   {
     number: '01',
@@ -307,29 +210,19 @@ const method = [
 ]
 
 const solutions = [
-  'Sistemas internos de gestão e operação',
-  'Automação de processos manuais',
-  'Portais para clientes, equipes e parceiros',
-  'Integrações entre ferramentas já utilizadas',
-  'Dashboards e indicadores de negócio',
-  'MVPs para validar novas ideias digitais',
+  {
+    title: 'Acompanhar entregas',
+    text: 'Veja prazos, responsáveis e status em um painel, sem cruzar várias planilhas.',
+  },
+  {
+    title: 'Centralizar pedidos',
+    text: 'Reúna os pedidos que chegam pelo WhatsApp e acompanhe o que ainda precisa de resposta.',
+  },
+  {
+    title: 'Dar visibilidade aos clientes',
+    text: 'Ofereça um portal para abrir solicitações e acompanhar o andamento de cada atendimento.',
+  },
 ]
 
-const hubColumns = [
-  { title: 'Primeiro contato', count: 'Entrada pelo site' },
-  { title: 'Diagnóstico', count: 'Problema mapeado' },
-  { title: 'Proposta', count: 'Escopo priorizado' },
-  { title: 'Projeto', count: 'MVP em construção' },
-]
-
-const lifecycleStages = [
-  { number: '1', title: 'Planejamento', icon: ClipboardList, angle: '0deg', reverseAngle: '0deg' },
-  { number: '2', title: 'Diagnóstico', icon: SearchCheck, angle: '51.4deg', reverseAngle: '-51.4deg' },
-  { number: '3', title: 'Design', icon: LayoutPanelTop, angle: '102.8deg', reverseAngle: '-102.8deg' },
-  { number: '4', title: 'Implementação', icon: Code2, angle: '154.2deg', reverseAngle: '-154.2deg' },
-  { number: '5', title: 'Implantação', icon: Rocket, angle: '205.6deg', reverseAngle: '-205.6deg' },
-  { number: '6', title: 'Evolução', icon: RefreshCw, angle: '257deg', reverseAngle: '-257deg' },
-  { number: '7', title: 'Manutenção', icon: Wrench, angle: '308.4deg', reverseAngle: '-308.4deg' },
-]
 </script>
 
