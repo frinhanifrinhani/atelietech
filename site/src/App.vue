@@ -186,20 +186,27 @@
             os objetivos. O primeiro trabalho é descobrir a solução certa.
           </p>
         </div>
-        <form class="contact-form">
+        <form class="contact-form" @submit.prevent="openWhatsApp">
           <label>
             Nome
-            <input type="text" name="name" placeholder="Seu nome" />
+            <input type="text" name="name" autocomplete="name" maxlength="120" required placeholder="Seu nome" />
           </label>
           <label>
             Empresa
-            <input type="text" name="company" placeholder="Nome da empresa" />
+            <input type="text" name="company" autocomplete="organization" maxlength="120" placeholder="Nome da empresa" />
           </label>
           <label>
             Problema principal
-            <textarea name="problem" rows="4" placeholder="Ex.: controlamos entregas por planilhas e WhatsApp"></textarea>
+            <textarea name="problem" rows="4" maxlength="1000" required placeholder="Ex.: controlamos entregas por planilhas e WhatsApp"></textarea>
           </label>
-          <button type="button">Enviar diagnóstico</button>
+          <div hidden>
+            <label>Site <input name="website" autocomplete="off" tabindex="-1" /></label>
+          </div>
+          <button type="submit" :disabled="contactPending">
+            {{ contactPending ? 'Preparando mensagem…' : 'Continuar no WhatsApp' }}
+          </button>
+          <small>Revise e envie a mensagem no WhatsApp.</small>
+          <small v-if="contactError" role="alert">{{ contactError }}</small>
         </form>
       </section>
     </main>
@@ -207,6 +214,7 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import {
   ClipboardList,
   Code2,
@@ -216,6 +224,46 @@ import {
   RefreshCw,
   Wrench,
 } from '@lucide/vue'
+
+const apiHost = (import.meta.env.VITE_API_HOST ?? '').trim().replace(/\/+$/, '')
+const contactUrl = `${apiHost}/v1/contact/whatsapp`
+const contactError = ref('')
+const contactPending = ref(false)
+
+async function openWhatsApp(event) {
+  if (contactPending.value) return
+
+  const fields = new FormData(event.currentTarget)
+  const contact = Object.fromEntries(fields)
+  if (!contact.name.trim() || !contact.problem.trim()) {
+    contactError.value = 'Preencha seu nome e descreva o problema.'
+    return
+  }
+
+  contactError.value = ''
+  contactPending.value = true
+  try {
+    const response = await fetch(contactUrl, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(contact),
+    })
+
+    if (response.status === 429) {
+      contactError.value = 'Muitas tentativas. Aguarde um minuto e tente novamente.'
+      return
+    }
+
+    if (!response.ok) throw new Error('Falha ao preparar contato')
+
+    const { url } = await response.json()
+    window.location.assign(url)
+  } catch {
+    contactError.value = 'Não foi possível abrir o WhatsApp. Tente novamente em instantes.'
+  } finally {
+    contactPending.value = false
+  }
+}
 
 const workflow = [
   {

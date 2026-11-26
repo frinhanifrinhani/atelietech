@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\SubtaskController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TaskWorkflowStageController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\WhatsAppContactController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn (): array => [
@@ -20,6 +21,8 @@ Route::get('/', fn (): array => [
     'version' => 'v1',
     'status' => 'ok',
 ]);
+
+Route::post('contact/whatsapp', WhatsAppContactController::class)->middleware('throttle:5,1,whatsapp-contact');
 
 Route::post('auth/login', [AuthController::class, 'login']);
 Route::post('auth/forgot-password', [AuthController::class, 'requestPasswordReset'])->middleware('throttle:5,1');

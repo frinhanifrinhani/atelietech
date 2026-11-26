@@ -14,6 +14,10 @@ return [
     |
     */
 
+    'whatsapp' => [
+        'contact_number' => env('WHATSAPP_CONTACT_NUMBER'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
