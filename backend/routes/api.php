@@ -24,11 +24,11 @@ Route::get('/', fn (): array => [
 
 Route::post('contact/whatsapp', WhatsAppContactController::class)->middleware('throttle:5,1,whatsapp-contact');
 
-Route::post('auth/login', [AuthController::class, 'login']);
-Route::post('auth/forgot-password', [AuthController::class, 'requestPasswordReset'])->middleware('throttle:5,1');
-Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
-Route::post('auth/first-access', [AuthController::class, 'firstAccess']);
-Route::post('auth/first-access/resend', [AuthController::class, 'resendFirstAccess'])->middleware('throttle:5,1');
+Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1,auth-login');
+Route::post('auth/forgot-password', [AuthController::class, 'requestPasswordReset'])->middleware('throttle:5,1,auth-forgot-password');
+Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1,auth-reset-password');
+Route::post('auth/first-access', [AuthController::class, 'firstAccess'])->middleware('throttle:10,1,auth-first-access');
+Route::post('auth/first-access/resend', [AuthController::class, 'resendFirstAccess'])->middleware('throttle:5,1,auth-first-access-resend');
 
 Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::post('auth/logout', [AuthController::class, 'logout']);

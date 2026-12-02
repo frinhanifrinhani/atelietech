@@ -344,4 +344,8 @@ Estrategia:
 - ampliar granularidade de permissoes de atribuicao;
 - multiplos perfis por usuario.
 
+## Hardening e implantação da v1.0.0
 
+As origens CORS operacionais são configuradas por `FRONTEND_URL` e `PUBLIC_SITE_ORIGIN`. As origens de desenvolvimento pré-cadastradas são adicionadas quando `APP_ENV=local`.
+
+As rotas públicas de login, primeiro acesso, reenvio e recuperação têm limites independentes por rota e IP. Consulte o [Módulo 11](modules/11-hardening-finalizacao-mvp.md) para implementação, evidências e pendências.

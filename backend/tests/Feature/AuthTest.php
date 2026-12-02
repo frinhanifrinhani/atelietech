@@ -51,6 +51,18 @@ class AuthTest extends TestCase
             ->assertJsonPath('data.must_change_password', false);
     }
 
+    public function test_authentication_routes_limit_attempts_independently(): void
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $this->postJson('/v1/auth/login')->assertUnprocessable();
+            $this->postJson('/v1/auth/first-access')->assertUnprocessable();
+        }
+
+        $this->postJson('/v1/auth/login')->assertTooManyRequests();
+        $this->postJson('/v1/auth/first-access')->assertTooManyRequests();
+        $this->postJson('/v1/auth/reset-password')->assertUnprocessable();
+    }
+
     public function test_inactive_user_cannot_login(): void
     {
         $user = $this->createUser('administrador-geral', ['is_active' => false]);

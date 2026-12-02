@@ -36,7 +36,7 @@ frontend/src
 
 ## Dependências e atualização local
 
-O Git ignora `frontend/package-lock.json`. Em um checkout novo, execute `npm install` no diretório `frontend` para instalar as dependências e gerar o lockfile local.
+Em um checkout novo, execute `npm ci` em `frontend` para instalar as versões registradas no lockfile.
 
 Em instalações existentes, execute `php artisan migrate` no diretório `backend` antes de usar os novos campos de endereço, permissões, recuperação de senha e foto de perfil. Configure o serviço de e-mail e `FRONTEND_URL` para os links de primeiro acesso e recuperação.
 

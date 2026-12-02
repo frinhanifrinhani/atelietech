@@ -19,9 +19,11 @@ use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\StatusSeeder;
 use Database\Seeders\TaskWorkflowStageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class TaskManagementTest extends TestCase
@@ -427,6 +429,72 @@ class TaskManagementTest extends TestCase
         $this->actingAs($admin, 'sanctum')
             ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $nextDestination->id])
             ->assertOk();
+    }
+
+    public function test_operational_flow_connects_client_project_task_attachment_and_dashboard(): void
+    {
+        config(['attachments.disk' => 'local']);
+        Storage::fake('local');
+
+        $admin = $this->createUser('administrador-geral');
+        $token = $this->postJson('/v1/auth/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+        ])->assertOk()->json('token');
+        $this->withToken($token);
+
+        $clientId = $this->postJson('/v1/clients', [
+            'company_name' => 'Cliente integrado',
+            'document_type' => 'CPF',
+            'document_number' => '529.982.247-25',
+            'email' => 'cliente-integrado@example.com',
+        ])->assertCreated()->json('data.id');
+
+        $project = $this->postJson('/v1/projects', [
+            'name' => 'Projeto integrado',
+            'client_id' => $clientId,
+        ])->assertCreated()->assertJsonPath('data.iteration_number', 1)->json('data');
+        $projectId = $project['id'];
+        $origin = ProcessStage::query()->findOrFail($project['current_process_stage']['id']);
+        $origin->update(['require_completed_tasks' => true]);
+        $destination = ProcessStage::query()->where('sort_order', '>', $origin->sort_order)->orderBy('sort_order')->firstOrFail();
+
+        $taskId = $this->postJson('/v1/tasks', [
+            'project_id' => $projectId,
+            'title' => 'Tarefa integrada',
+        ])->assertCreated()->assertJsonPath('data.iteration_number', 1)->json('data.id');
+        $subtaskId = $this->postJson("/v1/tasks/{$taskId}/subtasks", [
+            'title' => 'Subtarefa integrada',
+        ])->assertCreated()->json('data.id');
+        $this->postJson("/v1/subtasks/{$subtaskId}/complete")->assertOk();
+
+        $file = UploadedFile::fake()->createWithContent('requisitos.pdf', '%PDF-1.4 conteudo');
+        $attachmentId = $this->post("/v1/tasks/{$taskId}/attachments", ['file' => $file])
+            ->assertCreated()->assertJsonMissingPath('data.path')->json('data.id');
+        $this->get("/v1/attachments/{$attachmentId}/download")->assertDownload('requisitos.pdf');
+
+        $movement = ['to_process_stage_id' => $destination->id];
+        $this->postJson("/v1/projects/{$projectId}/move", $movement)
+            ->assertUnprocessable()->assertJsonValidationErrors('to_process_stage_id');
+
+        $finalStage = TaskWorkflowStage::query()
+            ->whereHas('finalStatus', fn ($query) => $query->where('slug', Status::TASK_COMPLETED))
+            ->firstOrFail();
+        $this->postJson("/v1/tasks/{$taskId}/move", ['task_workflow_stage_id' => $finalStage->id])
+            ->assertOk()->assertJsonPath('data.status.slug', Status::TASK_COMPLETED);
+        $this->postJson("/v1/projects/{$projectId}/move", $movement)
+            ->assertOk()->assertJsonPath('data.current_process_stage.id', $destination->id);
+
+        $this->getJson('/v1/dashboard')->assertOk()
+            ->assertJsonPath('data.clients.active', 1)
+            ->assertJsonPath('data.projects.active', 1)
+            ->assertJsonPath('data.tasks.completed', 1);
+        $this->assertDatabaseHas('audit_logs', [
+            'operation' => 'CREATE',
+            'entity_type' => 'TASK',
+            'entity_id' => $taskId,
+            'user_id' => $admin->id,
+        ]);
     }
 
     private function createTask(Project $project, array $attributes = []): Task
