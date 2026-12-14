@@ -77,11 +77,12 @@ const moduleCards = computed(() => [
     permission: 'users.view',
   },
   {
-    title: 'Tarefas',
+    title: 'Tarefas por projeto',
     description: 'Abra um projeto para gerenciar tarefas em Kanban ou lista.',
     route: '/projects',
     icon: 'T',
     permission: 'tasks.view',
+    requiresProjects: true,
   },
   {
     title: 'Etapas',

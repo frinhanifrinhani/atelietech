@@ -35,10 +35,12 @@ const groups = computed(() => {
   }
   return items
 })
-const dirty = computed(() => role.value && (
-  selected.value.length !== role.value.permission_ids.length
-  || selected.value.some((id) => !role.value.permission_ids.includes(id))
-))
+const changedIds = computed(() => {
+  const previous = new Set(role.value?.permission_ids ?? [])
+  const current = new Set(selected.value)
+  return new Set([...previous, ...current].filter((id) => previous.has(id) !== current.has(id)))
+})
+const dirty = computed(() => changedIds.value.size > 0)
 
 function selectRole() {
   selected.value = [...(role.value?.permission_ids ?? [])]
@@ -116,6 +118,7 @@ onMounted(load)
             <input :id="'permission-' + item.id" v-model="selected" class="form-check-input" type="checkbox" :value="item.id" :disabled="item.reserved">
             <label class="form-check-label" :for="'permission-' + item.id">
               {{ item.label }}
+              <small v-if="changedIds.has(item.id)" class="badge text-bg-warning ms-1">Alterada</small>
               <small v-if="item.reserved && role.editable" class="text-muted-strong">(administrativo)</small>
             </label>
           </div>
@@ -123,6 +126,7 @@ onMounted(load)
       </div>
 
       <div v-if="role.editable" class="entity-form-actions">
+        <span class="me-auto align-self-center" role="status" aria-atomic="true">{{ dirty ? changedIds.size + (changedIds.size === 1 ? ' alteração pendente' : ' alterações pendentes') : '' }}</span>
         <button type="button" class="btn btn-outline-secondary" :disabled="!dirty || saving" @click="selectRole">Descartar alterações</button>
         <button type="submit" class="btn btn-accent" :disabled="!dirty || saving || reloadRequired">
           {{ saving ? 'Salvando…' : 'Salvar permissões' }}
@@ -136,7 +140,7 @@ onMounted(load)
 <style scoped>
 .permissions-form {
   --permissions-inset: clamp(1rem, 2.5vw, 1.375rem);
-  overflow: hidden;
+
 }
 
 .permissions-profile {
@@ -177,6 +181,9 @@ onMounted(load)
 }
 
 .permissions-form .entity-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   flex-wrap: wrap;
   margin-top: 0;
   padding: 1rem var(--permissions-inset);

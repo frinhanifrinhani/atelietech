@@ -1,4 +1,6 @@
 <script setup>
+import StageMoveControl from '@/components/StageMoveControl.vue'
+import vDialogFocus from '@/components/dialogFocus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
@@ -208,6 +210,10 @@ async function completeDrop(toStageId) {
   const fromStageId = draggedFromStageId.value
   clearDrag()
 
+  await moveFromBoard(project, fromStageId, toStageId)
+}
+
+async function moveFromBoard(project, fromStageId, toStageId) {
   if (!project || fromStageId === toStageId || !canDragProject(project)) return
 
   const snapshot = snapshotStages()
@@ -237,7 +243,7 @@ async function completeDrop(toStageId) {
 }
 
 async function confirmJustificationMove() {
-  if (!pendingMove.value) return
+  if (!pendingMove.value || isMoving(pendingMove.value.project.id)) return
 
   if (!justification.value.trim()) {
     justificationError.value = 'Informe uma justificativa para continuar.'
@@ -299,7 +305,7 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
   </PageHeader>
 
   <ErrorAlert :message="message" />
-  <div v-if="success" class="alert alert-success">{{ success }}</div>
+  <div v-if="success" class="alert alert-success" role="status">{{ success }}</div>
 
   <section class="panel module-toolbar mb-3">
     <form class="kanban-filter-bar" @submit.prevent="loadKanban">
@@ -376,6 +382,7 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
               <span class="kanban-card-meta">Iteracao {{ project.iteration_number || 1 }}</span>
               <StatusBadge :active="project.status?.slug === 'ATIVO'" :label="statusLabel(project.status)" />
             </button>
+            <StageMoveControl v-if="canDragProject(project) || isMoving(project.id)" :stages="stages" :current-stage-id="stage.id" :item-name="project.name" :busy="isMoving(project.id)" @move="moveFromBoard(project, stage.id, $event)" />
             <span v-if="isMoving(project.id)" class="kanban-card-loading">Movendo...</span>
           </article>
         </div>
@@ -384,7 +391,7 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
   </section>
 
   <Teleport to="body">
-    <div v-if="selectedProject" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+    <div v-if="selectedProject" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" :aria-label="selectedProject.name" v-dialog-focus="closeProjectModal">
       <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
@@ -414,23 +421,23 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
     <div v-if="selectedProject" class="modal-backdrop fade show"></div>
   </Teleport>
 
-  <div v-if="showJustificationModal" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+  <div v-if="showJustificationModal" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-label="Justificar movimentação do projeto" v-dialog-focus="() => { if (!isMoving(pendingMove?.project.id)) closeJustificationModal() }">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <form @submit.prevent="confirmJustificationMove">
           <div class="modal-header">
             <h2 class="modal-title fs-5">Mover projeto</h2>
-            <button type="button" class="btn-close" aria-label="Fechar" @click="closeJustificationModal"></button>
+            <button type="button" class="btn-close" aria-label="Fechar" :disabled="isMoving(pendingMove?.project.id)" @click="closeJustificationModal"></button>
           </div>
           <div class="modal-body">
             <p class="text-muted-strong">Existem tarefas pendentes nesta etapa. Para continuar, informe uma justificativa.</p>
             <label for="kanban_justification" class="form-label">Justificativa</label>
-            <textarea id="kanban_justification" v-model.trim="justification" class="form-control" rows="4" required></textarea>
-            <div v-if="justificationError" class="text-danger small mt-2">{{ justificationError }}</div>
+            <textarea id="kanban_justification" v-model.trim="justification" class="form-control" rows="4" required :disabled="isMoving(pendingMove?.project.id)" :aria-invalid="Boolean(justificationError)" :aria-describedby="justificationError ? 'kanban_justification_error' : undefined"></textarea>
+            <div v-if="justificationError" id="kanban_justification_error" role="alert" class="text-danger small mt-2">{{ justificationError }}</div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" @click="closeJustificationModal">Cancelar</button>
-            <button type="submit" class="btn btn-accent">Confirmar movimentacao</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="isMoving(pendingMove?.project.id)" @click="closeJustificationModal">Cancelar</button>
+            <button type="submit" class="btn btn-accent" :disabled="isMoving(pendingMove?.project.id)">Confirmar movimentação</button>
           </div>
         </form>
       </div>

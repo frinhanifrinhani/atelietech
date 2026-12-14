@@ -1,5 +1,7 @@
 <script setup>
-defineProps({
+import vDialogFocus from './dialogFocus'
+
+const props = defineProps({
   cancelLabel: { type: String, default: 'Cancelar' },
   confirmLabel: { type: String, default: 'Confirmar' },
   show: {
@@ -20,17 +22,21 @@ defineProps({
   },
 })
 
-defineEmits(['confirm', 'cancel'])
+const emit = defineEmits(['confirm', 'cancel'])
+
+function cancel() {
+  if (!props.busy) emit('cancel')
+}
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+    <div v-if="show" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" :aria-label="title" v-dialog-focus="cancel">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
             <h2 class="modal-title fs-5">{{ title }}</h2>
-            <button type="button" class="btn-close" :disabled="busy" @click="$emit('cancel')"></button>
+            <button type="button" class="btn-close" aria-label="Fechar confirmação" :disabled="busy" @click="$emit('cancel')"></button>
           </div>
           <div class="modal-body">
             <p class="mb-0">{{ message }}</p>

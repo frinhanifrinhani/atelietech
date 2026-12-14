@@ -1,5 +1,7 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import StageMoveControl from '@/components/StageMoveControl.vue'
+import vDialogFocus from '@/components/dialogFocus'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -15,7 +17,7 @@ import {
   listTaskAttachments,
   uploadTaskAttachment,
 } from '@/services/attachmentService'
-import { extractErrorMessage } from '@/services/api'
+import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { listProcessStages } from '@/services/processStageService'
 import {
   cancelProject,
@@ -129,6 +131,10 @@ const assignmentForm = reactive({
   collaborator_preview_ids: [],
 })
 
+const taskSection = ref(null)
+const moveError = ref('')
+const moveBlockedByTasks = ref(false)
+const justificationRequired = ref(false)
 const moveForm = reactive({
   to_process_stage_id: '',
   justification: '',
@@ -137,6 +143,9 @@ const moveForm = reactive({
 const isActive = computed(() => project.value?.status?.slug === 'ATIVO')
 const canToggleStatus = computed(() => ['ATIVO', 'INATIVO'].includes(project.value?.status?.slug))
 const statusLabel = computed(() => project.value?.status?.name || project.value?.status?.slug || 'Nao informado')
+const canManageProject = computed(() => ['start_iteration', 'complete', 'cancel', 'update', 'delete']
+  .some((action) => auth.hasPermission('projects.' + action))
+  || (canToggleStatus.value && auth.hasPermission('projects.inactivate')))
 const taskFormMode = 'create'
 const taskFormTitle = 'Nova tarefa'
 const canMoveTasks = computed(() => auth.hasPermission('tasks.move'))
@@ -271,6 +280,8 @@ async function submitMove() {
   }
 
   actionLoading.value = true
+  moveError.value = ''
+  moveBlockedByTasks.value = false
   message.value = ''
   success.value = ''
 
@@ -285,7 +296,10 @@ async function submitMove() {
     moveForm.justification = ''
     await loadMovements()
   } catch (error) {
-    message.value = extractErrorMessage(error, 'Nao foi possivel movimentar o projeto.')
+    const issues = extractValidationErrors(error)
+    moveError.value = extractErrorMessage(error, 'Não foi possível movimentar o projeto.')
+    moveBlockedByTasks.value = Boolean(issues.to_process_stage_id?.some((issue) => /tarefas pendentes/i.test(issue)))
+    justificationRequired.value = Boolean(issues.justification?.length)
   } finally {
     actionLoading.value = false
   }
@@ -503,6 +517,10 @@ async function completeTaskDrop(toWorkflowStageId) {
   const fromWorkflowStageId = draggedFromWorkflowStageId.value
   clearTaskDrag()
 
+  await moveTaskOnBoard(task, fromWorkflowStageId, toWorkflowStageId)
+}
+
+async function moveTaskOnBoard(task, fromWorkflowStageId, toWorkflowStageId) {
   if (!task || fromWorkflowStageId === toWorkflowStageId || !canDragTask(task)) return
 
   const snapshot = snapshotTaskStages()
@@ -514,6 +532,7 @@ async function completeTaskDrop(toWorkflowStageId) {
   try {
     const updated = await moveTask(task.id, toWorkflowStageId)
     replaceTask(updated)
+    if (selectedTask.value?.id === updated.id) selectedTask.value = updated
     taskSuccess.value = 'Tarefa movimentada com sucesso.'
   } catch (error) {
     restoreTaskStages(snapshot)
@@ -576,6 +595,8 @@ async function removeCollaboratorFromSelectedTask(userId) {
 
 function openTaskDetail(task) {
   selectedTask.value = task
+  taskMessage.value = ''
+  taskSuccess.value = ''
   Object.assign(taskOriginal, { title: task.title, description: task.description ?? '' })
   Object.assign(taskDraft, taskOriginal)
   detailMessage.value = ''
@@ -601,7 +622,7 @@ function openTaskDetail(task) {
 }
 
 function closeTaskDetail() {
-  if (savingTaskDetails.value) return
+  if (savingTaskDetails.value || isMovingTask(selectedTask.value?.id)) return
   if (taskDirty.value) confirmDiscardTask.value = true
   else selectedTask.value = null
 }
@@ -910,6 +931,9 @@ async function removeCollaboratorFromSubtask(subtask, userId) {
 }
 
 function openMoveForm() {
+  moveError.value = ''
+  moveBlockedByTasks.value = false
+  justificationRequired.value = false
   moveForm.to_process_stage_id = ''
   moveForm.justification = ''
   showMoveForm.value = true
@@ -955,13 +979,18 @@ onMounted(async () => {
 
   await loadProject()
   await Promise.all([loadStages(), loadMovements(), loadUsers(), loadTasks()])
+  if (route.hash === '#tarefas') {
+    await nextTick()
+    taskSection.value?.focus({ preventScroll: true })
+    taskSection.value?.scrollIntoView?.()
+  }
 })
 
 defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDetail, submitTask, attachments, submitAttachment, downloadSelectedAttachment, confirmDeleteAttachment })
 </script>
 
 <template>
-  <PageHeader title="Detalhes do projeto" subtitle="Informacoes principais, etapa atual e iteracao">
+  <PageHeader :title="project?.name || 'Projeto'">
     <template #actions>
       <button
         v-if="project && auth.hasPermission('projects.move')"
@@ -971,66 +1000,69 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
       >
         Mover etapa
       </button>
-      <button
-        v-if="project && auth.hasPermission('projects.start_iteration')"
-        type="button"
-        class="btn btn-outline-primary"
-        @click="confirmAction = 'iteration'"
-      >
-        Iniciar nova iteracao
-      </button>
-      <button
-        v-if="project && auth.hasPermission('projects.complete')"
-        type="button"
-        class="btn btn-outline-success"
-        @click="confirmAction = 'complete'"
-      >
-        Concluir
-      </button>
-      <button
-        v-if="project && auth.hasPermission('projects.cancel')"
-        type="button"
-        class="btn btn-outline-warning"
-        @click="confirmAction = 'cancel'"
-      >
-        Cancelar
-      </button>
-      <RouterLink v-if="project && auth.hasPermission('projects.update')" class="btn btn-outline-primary" :to="`/projects/${project.id}/edit`">
-        Editar
-      </RouterLink>
-      <button
-        v-if="project && auth.hasPermission('projects.inactivate') && canToggleStatus"
-        type="button"
-        class="btn"
-        :class="isActive ? 'btn-outline-warning' : 'btn-outline-success'"
-        @click="confirmAction = 'status'"
-      >
-        {{ isActive ? 'Inativar' : 'Reativar' }}
-      </button>
-      <button
-        v-if="project && auth.hasPermission('projects.delete')"
-        type="button"
-        class="btn btn-outline-danger"
-        @click="confirmAction = 'delete'"
-      >
-        Excluir
-      </button>
+      <a v-if="project && auth.hasPermission('tasks.view')" class="btn btn-accent" href="#tarefas">Ver tarefas</a>
+      <div v-if="project && canManageProject" class="dropdown">
+        <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Gerenciar projeto</button>
+        <div class="dropdown-menu dropdown-menu-end">
+          <button
+            v-if="project && auth.hasPermission('projects.start_iteration')"
+            type="button"
+            class="dropdown-item"
+            @click="confirmAction = 'iteration'"
+          >
+            Iniciar nova iteracao
+          </button>
+          <button
+            v-if="project && auth.hasPermission('projects.complete')"
+            type="button"
+            class="dropdown-item"
+            @click="confirmAction = 'complete'"
+          >
+            Concluir
+          </button>
+          <button
+            v-if="project && auth.hasPermission('projects.cancel')"
+            type="button"
+            class="dropdown-item"
+            @click="confirmAction = 'cancel'"
+          >
+            Cancelar
+          </button>
+          <RouterLink v-if="project && auth.hasPermission('projects.update')" class="dropdown-item" :to="`/projects/${project.id}/edit`">
+            Editar
+          </RouterLink>
+          <button
+            v-if="project && auth.hasPermission('projects.inactivate') && canToggleStatus"
+            type="button"
+            class="dropdown-item"
+            @click="confirmAction = 'status'"
+          >
+            {{ isActive ? 'Inativar' : 'Reativar' }}
+          </button>
+          <button
+            v-if="project && auth.hasPermission('projects.delete')"
+            type="button"
+            class="dropdown-item text-danger"
+            @click="confirmAction = 'delete'"
+          >
+            Excluir
+          </button>
+        </div>
+      </div>
     </template>
   </PageHeader>
 
-  <div v-if="success" class="alert alert-success">{{ success }}</div>
+  <div v-if="success" role="status" class="alert alert-success">{{ success }}</div>
 
   <div v-if="loading" class="panel p-4">
     <LoadingSpinner label="Carregando projeto" />
   </div>
 
-  <ErrorAlert v-else-if="message" :message="message" />
+  <ErrorAlert v-if="message" :message="message" />
 
-  <section v-else-if="project" class="panel entity-detail">
+  <section v-if="project && !loading" class="panel entity-detail">
     <div class="entity-summary">
       <div>
-        <div class="text-muted-strong small mb-1">Projeto</div>
-        <h2 class="fs-4 mb-2">{{ project.name }}</h2>
         <div class="d-flex flex-wrap align-items-center gap-2">
           <StatusBadge :active="isActive" :label="statusLabel" />
           <RouterLink
@@ -1044,48 +1076,27 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
         </div>
       </div>
       <div class="summary-date">
-        <div class="text-muted-strong small mb-1">Iteracao atual</div>
-        <div class="fw-semibold">{{ project.iteration_number }}</div>
+        <div class="text-muted-strong small mb-1">Etapa atual · Iteração {{ project.iteration_number }}</div>
+        <div class="fw-semibold">{{ project.current_process_stage?.name || 'Não informada' }}</div>
       </div>
     </div>
 
-    <div class="detail-grid">
-      <div class="detail-item">
-        <div class="text-muted-strong small mb-1">Cliente</div>
-        <RouterLink
-          v-if="auth.hasPermission('clients.view') && project.client"
-          class="table-primary-link"
-          :to="`/clients/${project.client.id}`"
-        >
-          {{ project.client.company_name }}
-        </RouterLink>
-        <div v-else>{{ project.client?.company_name || 'Nao informado' }}</div>
+    <details class="project-metadata"><summary>Informações do projeto</summary>
+      <div class="detail-grid">
+        <div class="detail-item">
+          <div class="text-muted-strong small mb-1">Criado em</div>
+          <div>{{ formatDate(project.created_at) }}</div>
+        </div>
+        <div class="detail-item">
+          <div class="text-muted-strong small mb-1">Atualizado em</div>
+          <div>{{ formatDate(project.updated_at) }}</div>
+        </div>
+        <div class="detail-item detail-item--wide">
+          <div class="text-muted-strong small mb-1">Descricao</div>
+          <div>{{ project.description || 'Nao informado' }}</div>
+        </div>
       </div>
-      <div class="detail-item">
-        <div class="text-muted-strong small mb-1">Status</div>
-        <div>{{ statusLabel }}</div>
-      </div>
-      <div class="detail-item">
-        <div class="text-muted-strong small mb-1">Etapa atual</div>
-        <div>{{ project.current_process_stage?.name || 'Nao informado' }}</div>
-      </div>
-      <div class="detail-item">
-        <div class="text-muted-strong small mb-1">Iteracao</div>
-        <div>{{ project.iteration_number }}</div>
-      </div>
-      <div class="detail-item">
-        <div class="text-muted-strong small mb-1">Criado em</div>
-        <div>{{ formatDate(project.created_at) }}</div>
-      </div>
-      <div class="detail-item">
-        <div class="text-muted-strong small mb-1">Atualizado em</div>
-        <div>{{ formatDate(project.updated_at) }}</div>
-      </div>
-      <div class="detail-item detail-item--wide">
-        <div class="text-muted-strong small mb-1">Descricao</div>
-        <div>{{ project.description || 'Nao informado' }}</div>
-      </div>
-    </div>
+    </details>
   </section>
 
   <section v-if="project && showMoveForm" class="panel entity-form mt-3">
@@ -1096,18 +1107,26 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
       </div>
     </div>
     <form class="row g-3" @submit.prevent="submitMove">
+      <div v-if="moveError" class="col-12" role="alert">
+        <div class="alert alert-danger mb-0">
+          {{ moveError }}
+          <template v-if="moveBlockedByTasks && auth.hasPermission('tasks.view')">
+            <a class="alert-link" href="#tarefas">Revise as tarefas pendentes</a> antes de tentar novamente.
+          </template>
+        </div>
+      </div>
       <div class="col-12 col-lg-5">
         <label for="project_to_stage" class="form-label">Etapa de destino</label>
         <select id="project_to_stage" v-model="moveForm.to_process_stage_id" class="form-select" :disabled="loadingStages" required>
           <option value="" disabled>Selecione uma etapa</option>
-          <option v-for="stage in stages" :key="stage.id" :value="stage.id">
+          <option v-for="stage in stages.filter(({ id }) => id !== project.current_process_stage?.id)" :key="stage.id" :value="stage.id">
             {{ stage.name }}
           </option>
         </select>
       </div>
       <div class="col-12 col-lg-7">
         <label for="project_move_justification" class="form-label">Justificativa</label>
-        <input id="project_move_justification" v-model.trim="moveForm.justification" type="text" class="form-control" />
+        <input id="project_move_justification" v-model.trim="moveForm.justification" type="text" class="form-control" :required="justificationRequired" :aria-invalid="justificationRequired && !moveForm.justification" />
       </div>
       <div class="col-12 d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-outline-secondary" :disabled="actionLoading" @click="showMoveForm = false">Cancelar</button>
@@ -1119,10 +1138,10 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </form>
   </section>
 
-  <section id="tarefas" v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
+  <section id="tarefas" ref="taskSection" tabindex="-1" v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
     <div class="table-panel-header">
       <div>
-        <div class="fw-semibold">Tarefas</div>
+        <h2 class="fs-6 fw-semibold mb-0">Tarefas</h2>
         <div class="small text-muted-strong">
           Projeto: {{ project.name }} | Iteracao {{ project.iteration_number }} | Etapa: {{ project.current_process_stage?.name || 'Nao informado' }}
         </div>
@@ -1138,11 +1157,11 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </div>
 
     <ErrorAlert :message="taskMessage" />
-    <div v-if="taskSuccess" class="alert alert-success mx-3 mt-3">{{ taskSuccess }}</div>
+    <div v-if="taskSuccess" role="status" class="alert alert-success mx-3 mt-3">{{ taskSuccess }}</div>
     <div v-if="taskUploadWarning" role="alert" class="alert alert-warning mx-3 mt-3">{{ taskUploadWarning }}</div>
 
     <Teleport to="body">
-      <div v-if="showTaskForm" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+      <div v-if="showTaskForm" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-label="Nova tarefa" v-dialog-focus="closeTaskForm">
         <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
@@ -1239,7 +1258,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
   </section>
 
   <Teleport to="body">
-    <div v-if="selectedTask" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+    <div v-if="selectedTask" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" :aria-label="selectedTask.title" v-dialog-focus="closeTaskDetail">
       <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
@@ -1247,7 +1266,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               <div class="text-muted-strong small mb-1">{{ selectedTask.task_code }}</div>
               <h2 class="modal-title fs-5">{{ selectedTask.title }}</h2>
             </div>
-            <button type="button" class="btn-close" aria-label="Fechar tarefa" :disabled="savingTaskDetails" @click="closeTaskDetail"></button>
+            <button type="button" class="btn-close" aria-label="Fechar tarefa" :disabled="savingTaskDetails || isMovingTask(selectedTask.id)" @click="closeTaskDetail"></button>
           </div>
           <div class="modal-body">
             <section class="entity-detail task-detail-modal">
@@ -1260,6 +1279,11 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                   <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
                 </div>
               </div>
+              <StageMoveControl v-if="(canDragTask(selectedTask) || isMovingTask(selectedTask.id)) && selectedTask.workflow_stage?.id"
+                :stages="taskStages" :current-stage-id="selectedTask.workflow_stage.id" :item-name="selectedTask.title"
+                :busy="isMovingTask(selectedTask.id)" @move="moveTaskOnBoard(selectedTask, selectedTask.workflow_stage.id, $event)" />
+              <ErrorAlert :message="taskMessage" />
+              <p v-if="taskSuccess" role="status" class="text-success">{{ taskSuccess }}</p>
               <form v-if="auth.hasPermission('tasks.update')" class="task-basic-form mb-3" @submit.prevent="saveTaskDetails">
                 <ErrorAlert :message="detailMessage" :errors="detailErrors" />
                 <div v-if="detailSuccess" role="status" class="alert alert-success">{{ detailSuccess }}</div>

@@ -180,8 +180,10 @@ describe('ProjectKanbanView', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    wrapper.vm.startDrag(wrapper.vm.stages[0].projects[0], 1)
-    await wrapper.vm.completeDrop(2)
+    const movement = wrapper.get('.stage-move-control')
+    await movement.get('select').setValue(2)
+    await movement.trigger('submit')
+    await flushPromises()
     expect(wrapper.text()).toContain('Existem tarefas pendentes nesta etapa')
 
     await wrapper.find('#kanban_justification').setValue('Pendencia aceita pelo cliente')

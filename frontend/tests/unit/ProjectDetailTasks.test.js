@@ -10,7 +10,7 @@ import {
   listTaskAttachments,
   uploadTaskAttachment,
 } from '@/services/attachmentService'
-import { getProject, listProjectMovements } from '@/services/projectService'
+import { getProject, listProjectMovements, moveProject } from '@/services/projectService'
 import { listProcessStages } from '@/services/processStageService'
 import { listUsers } from '@/services/userService'
 import {
@@ -85,7 +85,8 @@ vi.mock('@/services/taskService', () => ({
   updateTask: vi.fn(),
 }))
 
-vi.mock('@/services/api', () => ({
+vi.mock('@/services/api', async (importOriginal) => ({
+  extractValidationErrors: (await importOriginal()).extractValidationErrors,
   extractErrorMessage: (error, fallback = 'Erro') => error.response?.data?.message || error.message || fallback,
   getStoredToken: () => null,
   setForbiddenHandler: vi.fn(),
@@ -245,6 +246,40 @@ describe('ProjectDetailView tasks', () => {
       responsible_user_id: 7,
       collaborator_user_ids: [8, 9],
     }))
+  })
+
+  it('move a tarefa pelo seletor dentro do detalhe', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
+    const dialog = new DOMWrapper(document.body).get('[role="dialog"]')
+    await dialog.get('.stage-move-control select').setValue(2)
+    await dialog.get('.stage-move-control').trigger('submit')
+    await flushPromises()
+
+    expect(moveTask).toHaveBeenCalledWith(20, 2)
+    expect(dialog.text()).toContain('Tarefa movimentada com sucesso.')
+    wrapper.unmount()
+  })
+
+  it('aponta para as tarefas ao receber bloqueio da RN22 e mantém o formulário', async () => {
+    listProcessStages.mockResolvedValue({ data: [{ id: 3, name: 'Revisão' }] })
+    moveProject.mockRejectedValueOnce({ response: { status: 422, data: {
+      message: 'Existem tarefas pendentes nesta etapa.',
+      errors: { to_process_stage_id: ['Existem tarefas pendentes nesta etapa.'] },
+    } } })
+    const wrapper = mountView(['projects.view', 'projects.move', 'tasks.view'])
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Mover etapa').trigger('click')
+    await wrapper.get('#project_to_stage').setValue(3)
+    await wrapper.get('#project_move_justification').setValue('Pendência em revisão')
+    await wrapper.get('#project_to_stage').element.form.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises()
+
+    expect(moveProject).toHaveBeenCalledWith(10, { to_process_stage_id: 3, justification: 'Pendência em revisão' })
+    expect(wrapper.get('[role="alert"] a').attributes('href')).toBe('#tarefas')
+    expect(wrapper.get('#project_move_justification').element.value).toBe('Pendência em revisão')
+    wrapper.unmount()
   })
 
   it('move tarefa com rollback quando a API rejeita', async () => {

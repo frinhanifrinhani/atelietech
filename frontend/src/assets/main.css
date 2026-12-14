@@ -254,58 +254,14 @@ a {
 }
 
 .header-context {
-  flex: 0 0 auto;
-}
-
-.header-search {
-  flex: 1 1 auto;
-  max-width: 420px;
-  margin-right: auto;
-}
-
-.header-search .form-control {
-  min-height: 38px;
-  border-color: var(--app-border-soft);
-  background: #f7f9fc;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.header-icon-button {
-  width: 38px;
-  height: 38px;
-  position: relative;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--app-border-soft);
-  border-radius: 8px;
-  color: var(--app-accent);
-  background: #ffffff;
-}
-
-.header-icon-button::before {
-  content: "";
-  width: 16px;
-  height: 16px;
-  display: block;
-  border: 2px solid currentColor;
-  border-top-color: transparent;
-  border-radius: 999px 999px 6px 6px;
-}
-
-.notification-dot {
-  width: 8px;
-  height: 8px;
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  border: 2px solid #ffffff;
-  border-radius: 999px;
-  background: #f7b924;
 }
 
 .header-user {
@@ -587,7 +543,6 @@ a {
 
 .client-table {
   width: 100%;
-  min-width: 1080px;
   table-layout: fixed;
 }
 
@@ -646,10 +601,6 @@ a {
   width: 12%;
 }
 
-.process-stage-table {
-  min-width: 980px;
-}
-
 .process-stage-table th:nth-child(1),
 .process-stage-table td:nth-child(1) {
   width: 7%;
@@ -678,10 +629,6 @@ a {
 .process-stage-table th:nth-child(6),
 .process-stage-table td:nth-child(6) {
   width: 14%;
-}
-
-.task-workflow-stage-table {
-  min-width: 1080px;
 }
 
 .task-workflow-stage-table th:nth-child(1),
@@ -1015,7 +962,7 @@ a {
 
 @media (max-width: 991.98px) {
   .app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .app-sidebar {
@@ -1028,12 +975,16 @@ a {
   }
 
   .sidebar-brand {
-    margin-bottom: 14px;
+    margin-bottom: 6px;
   }
+
+  .app-sidebar { padding: 8px 14px; }
+
+  .app-sidebar .nav-link { flex: 0 0 auto; white-space: nowrap; }
 
   .sidebar-nav {
     display: flex;
-    flex-direction: row !important;
+    flex-flow: row nowrap !important;
     gap: 8px;
     overflow-x: auto;
   }
@@ -1049,10 +1000,6 @@ a {
 
   .app-header {
     padding: 0 18px;
-  }
-
-  .header-search {
-    display: none;
   }
 
   .content-wrap {
@@ -1572,3 +1519,14 @@ a {
     justify-content: flex-start;
   }
 }
+
+.stage-move-control {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: .5rem 0;
+}
+
+.stage-move-control select { min-width: 0; }
+.project-metadata > summary { padding: .75rem 1.5rem; }
+#tarefas { scroll-margin-top: 9rem; }

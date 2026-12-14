@@ -31,7 +31,7 @@ async function logout() {
         <div class="brand-subtitle">Workspace</div>
       </div>
 
-      <nav class="sidebar-nav nav flex-column">
+      <nav class="sidebar-nav nav flex-column" aria-label="Navegação principal">
         <div class="sidebar-section-label">Operacao</div>
         <RouterLink v-if="auth.hasPermission('dashboard.view')" class="nav-link" to="/dashboard">
           <span class="nav-icon">D</span>
@@ -48,10 +48,6 @@ async function logout() {
         <RouterLink v-if="auth.hasPermission('projects.view') && auth.hasPermission('kanban.view')" class="nav-link" to="/projects/kanban">
           <span class="nav-icon">K</span>
           <span>Kanban</span>
-        </RouterLink>
-        <RouterLink v-if="auth.hasPermission('tasks.view')" class="nav-link" to="/projects">
-          <span class="nav-icon">T</span>
-          <span>Tarefas</span>
         </RouterLink>
         <div v-if="auth.hasPermission('users.view') || auth.role?.slug === 'administrador-geral'" class="sidebar-nav-group">
           <div class="sidebar-section-label">Administracao</div>
@@ -92,13 +88,7 @@ async function logout() {
           <div class="small text-muted-strong">Sessao atual</div>
           <div class="fw-semibold">{{ roleName }}</div>
         </div>
-        <div class="header-search">
-          <input class="form-control" type="search" placeholder="Digite para buscar" disabled>
-        </div>
         <div class="header-actions">
-          <button class="header-icon-button" type="button" aria-label="Notificacoes" disabled>
-            <span class="notification-dot"></span>
-          </button>
           <div class="dropdown">
             <button class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center gap-2"
               type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Meu perfil">
@@ -114,10 +104,10 @@ async function logout() {
         </div>
       </header>
 
-      <main class="content-wrap">
+      <main id="main-content" class="content-wrap" tabindex="-1">
         <div v-if="auth.accessDeniedMessage" class="alert alert-warning alert-dismissible fade show" role="alert">
           {{ auth.accessDeniedMessage }}
-          <button type="button" class="btn-close" @click="auth.accessDeniedMessage = ''"></button>
+          <button type="button" class="btn-close" aria-label="Fechar aviso" @click="auth.accessDeniedMessage = ''"></button>
         </div>
         <RouterView />
       </main>
