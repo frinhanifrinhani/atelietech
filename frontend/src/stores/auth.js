@@ -50,6 +50,12 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function updateAvatar(file) {
+    const userId = user.value?.id
+    const avatar = await authService.updateAvatar(file)
+    if (user.value && user.value.id === userId) user.value.avatar = avatar
+  }
+
   async function logout() {
     loading.value = true
 
@@ -152,6 +158,7 @@ export const useAuthStore = defineStore('auth', () => {
     accessDeniedMessage,
     login,
     logout,
+    updateAvatar,
     changePassword,
     firstAccess,
     fetchCurrentUser,

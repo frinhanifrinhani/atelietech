@@ -46,18 +46,34 @@ class PermissionMatrixTest extends TestCase
                 'projects.create',
                 'projects.update',
                 'projects.delete',
+                'tasks.view',
+                'tasks.create',
+                'tasks.update',
+                'tasks.assign',
+                'tasks.move',
+                'tasks.delete',
             ],
             'product-owner' => [
                 'projects.view',
                 'projects.create',
                 'projects.update',
                 'projects.delete',
+                'tasks.view',
+                'tasks.create',
+                'tasks.update',
+                'tasks.assign',
+                'tasks.move',
+                'tasks.delete',
             ],
             'scrum-master' => [
                 'projects.view',
                 'projects.move',
+                'tasks.view',
+                'tasks.assign',
+                'tasks.move',
             ],
             'desenvolvedor' => [
+                'projects.view',
                 'tasks.view',
                 'tasks.move',
                 'subtasks.view',
@@ -77,6 +93,7 @@ class PermissionMatrixTest extends TestCase
                 ->values()
                 ->all();
 
+            $permissions = [...$permissions, 'dashboard.view', 'kanban.view'];
             sort($permissions);
 
             $this->assertSame($permissions, $actual, "Permissoes divergentes para {$roleSlug}.");
@@ -100,5 +117,56 @@ class PermissionMatrixTest extends TestCase
             ->actingAs($admin, 'sanctum')
             ->getJson('/v1/users')
             ->assertOk();
+    }
+
+    public function test_only_administrators_can_manage_role_permissions(): void
+    {
+        $adminRole = Role::query()->where('slug', 'administrador-geral')->firstOrFail();
+        $role = Role::query()->where('slug', 'desenvolvedor')->firstOrFail();
+        $payload = ['permission_ids' => [], 'previous_permission_ids' => []];
+
+        $this->getJson('/v1/role-permissions')->assertUnauthorized();
+
+        $member = User::factory()->create(['role_id' => $role->id]);
+        $this->actingAs($member, 'sanctum')->getJson('/v1/role-permissions')->assertForbidden();
+        $this->putJson("/v1/role-permissions/{$role->id}", $payload)->assertForbidden();
+
+        $admin = User::factory()->create(['role_id' => $adminRole->id]);
+        $this->actingAs($admin, 'sanctum')->getJson('/v1/role-permissions')
+            ->assertOk()
+            ->assertJsonFragment(['name' => $adminRole->name, 'editable' => false]);
+        $this->putJson("/v1/role-permissions/{$adminRole->id}", $payload)->assertForbidden();
+
+        $role->update(['is_active' => false]);
+        $this->putJson("/v1/role-permissions/{$role->id}", $payload)->assertForbidden();
+    }
+
+    public function test_permission_updates_are_validated_audited_and_preserved_on_reseed(): void
+    {
+        $adminRole = Role::query()->where('slug', 'administrador-geral')->firstOrFail();
+        $role = Role::query()->where('slug', 'desenvolvedor')->firstOrFail();
+        $admin = User::factory()->create(['role_id' => $adminRole->id]);
+        $member = User::factory()->create(['role_id' => $role->id]);
+        $before = $role->permissions()->pluck('permissions.id')->all();
+        $clients = Permission::query()->where('slug', 'clients.view')->firstOrFail();
+        $reserved = Permission::query()->where('slug', 'users.update')->firstOrFail();
+        $url = "/v1/role-permissions/{$role->id}";
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson($url, ['permission_ids' => [$reserved->id], 'previous_permission_ids' => $before])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['permission_ids']);
+        $this->putJson($url, ['permission_ids' => [$clients->id], 'previous_permission_ids' => $before])
+            ->assertOk()->assertExactJson(['permission_ids' => [$clients->id]]);
+        $this->putJson($url, ['permission_ids' => [], 'previous_permission_ids' => $before])
+            ->assertConflict();
+        $this->assertDatabaseHas('audit_logs', [
+            'entity_type' => 'ROLE', 'entity_id' => $role->id, 'user_id' => $admin->id, 'operation' => 'UPDATE',
+        ]);
+
+        $this->seed(RolePermissionSeeder::class);
+        $this->assertSame([$clients->id], $role->permissions()->pluck('permissions.id')->all());
+        $this->actingAs($member, 'sanctum')->getJson('/v1/clients')->assertOk();
+        $this->getJson('/v1/projects')->assertForbidden();
     }
 }

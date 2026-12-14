@@ -2,12 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Mail\WelcomeUserMail;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\RecoverPassword;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -44,6 +49,18 @@ class AuthTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.email', $user->email)
             ->assertJsonPath('data.must_change_password', false);
+    }
+
+    public function test_authentication_routes_limit_attempts_independently(): void
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $this->postJson('/v1/auth/login')->assertUnprocessable();
+            $this->postJson('/v1/auth/first-access')->assertUnprocessable();
+        }
+
+        $this->postJson('/v1/auth/login')->assertTooManyRequests();
+        $this->postJson('/v1/auth/first-access')->assertTooManyRequests();
+        $this->postJson('/v1/auth/reset-password')->assertUnprocessable();
     }
 
     public function test_inactive_user_cannot_login(): void
@@ -215,6 +232,128 @@ class AuthTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('user.must_change_password', false);
+    }
+
+    public function test_expired_first_access_link_can_be_replaced_only_for_pending_accounts(): void
+    {
+        Mail::fake();
+        $pending = $this->createUser('desenvolvedor', ['must_change_password' => true]);
+        $completed = $this->createUser('desenvolvedor');
+        $inactive = $this->createUser('desenvolvedor', ['is_active' => false, 'must_change_password' => true]);
+        $expired = Password::broker()->createToken($pending);
+        $this->travel(61)->minutes();
+
+        $payload = [
+            'email' => $pending->email,
+            'token' => $expired,
+            'password' => 'SenhaDefinida123!',
+            'password_confirmation' => 'SenhaDefinida123!',
+        ];
+        $this->postJson('/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
+
+        $response = $this->postJson('/v1/auth/first-access/resend', ['email' => strtoupper($pending->email)])
+            ->assertOk();
+        foreach ([$pending->email, $completed->email, $inactive->email, 'unknown@example.test'] as $email) {
+            $this->postJson('/v1/auth/first-access/resend', ['email' => $email])
+                ->assertOk()->assertExactJson($response->json());
+        }
+        Mail::assertSentCount(1);
+        $mail = Mail::sent(WelcomeUserMail::class)->sole();
+        $this->assertTrue($mail->hasTo($pending->email));
+        parse_str(parse_url($mail->firstAccessUrl, PHP_URL_QUERY), $query);
+        $this->assertNotSame($expired, $query['token']);
+        $this->postJson('/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
+        $this->postJson('/v1/auth/first-access', [...$payload, 'token' => $query['token']])
+            ->assertOk()->assertJsonPath('user.must_change_password', false);
+    }
+
+    public function test_password_recovery_replaces_the_password_and_revokes_sessions_only_once(): void
+    {
+        Notification::fake();
+        $user = $this->createUser('desenvolvedor');
+        $pending = $this->createUser('desenvolvedor', ['must_change_password' => true]);
+        $inactive = $this->createUser('desenvolvedor', ['is_active' => false]);
+        $session = $user->createToken('existing')->plainTextToken;
+        $firstAccessToken = Password::broker()->createToken($user);
+
+        $response = $this->postJson('/v1/auth/forgot-password', ['email' => strtoupper($user->email)])->assertOk();
+        foreach ([$user->email, $pending->email, $inactive->email, 'unknown@example.test'] as $email) {
+            $this->postJson('/v1/auth/forgot-password', ['email' => $email])->assertOk()->assertExactJson($response->json());
+        }
+
+        Notification::assertCount(1);
+        $notification = Notification::sent($user, RecoverPassword::class)->sole();
+        $mail = $notification->toMail($user);
+        $url = $mail->viewData['resetUrl'];
+        $this->assertStringContainsString('/reset-password?', $url);
+        $html = view($mail->view[0], $mail->viewData)->render();
+        $text = view($mail->view[1], $mail->viewData)->render();
+        $this->assertStringContainsString('Gerenciamento de Projetos', $html);
+        $this->assertStringContainsString('Redefinir senha', $html);
+        $this->assertStringContainsString('href="'.e($url).'"', $html);
+        $this->assertStringContainsString($url, html_entity_decode($text));
+        $payload = [
+            'email' => $user->email,
+            'token' => $notification->token,
+            'password' => 'NovaSenha123!',
+            'password_confirmation' => 'NovaSenha123!',
+        ];
+
+        $this->postJson('/v1/auth/reset-password', [...$payload, 'token' => $firstAccessToken])
+            ->assertJsonValidationErrors('token');
+        $this->postJson('/v1/auth/reset-password', $payload)->assertOk()->assertJsonMissingPath('token');
+        $this->postJson('/v1/auth/reset-password', $payload)->assertJsonValidationErrors('token');
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->withToken($session)->getJson('/v1/auth/me')->assertUnauthorized();
+        $this->postJson('/v1/auth/login', ['email' => $user->email, 'password' => $payload['password']])->assertOk();
+    }
+
+    public function test_profile_password_change_requires_current_password_and_rotates_the_session(): void
+    {
+        $user = $this->createUser('desenvolvedor');
+        $oldToken = $user->createToken('existing')->plainTextToken;
+        $payload = ['password' => 'NovaSenha123!', 'password_confirmation' => 'NovaSenha123!'];
+
+        $this->withToken($oldToken)->putJson('/v1/auth/change-password', $payload)
+            ->assertJsonValidationErrors('current_password');
+        $this->putJson('/v1/auth/change-password', [...$payload, 'current_password' => 'incorreta'])
+            ->assertJsonValidationErrors('current_password');
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
+
+        $response = $this->putJson('/v1/auth/change-password', [...$payload, 'current_password' => 'password'])
+            ->assertOk()->assertJsonStructure(['token']);
+        $this->assertTrue(Hash::check($payload['password'], $user->fresh()->password));
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($oldToken)->getJson('/v1/auth/me')->assertUnauthorized();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($response->json('token'))->getJson('/v1/auth/me')->assertOk();
+    }
+
+    public function test_user_can_replace_only_their_own_profile_photo(): void
+    {
+        $user = $this->createUser('desenvolvedor');
+        $other = $this->createUser('desenvolvedor');
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1sAAAAASUVORK5CYII=');
+        $url = '/v1/auth/profile/avatar';
+
+        $this->postJson($url)->assertUnauthorized();
+        $this->actingAs($user, 'sanctum')->postJson($url, [
+            'avatar' => UploadedFile::fake()->createWithContent('invalid.txt', 'not an image'),
+        ])->assertJsonValidationErrors('avatar');
+
+        $response = $this->postJson($url, [
+            'avatar' => UploadedFile::fake()->createWithContent('profile.png', $png),
+            'user_id' => $other->id,
+        ])->assertOk()->assertJsonPath('avatar', 'data:image/png;base64,'.base64_encode($png));
+
+        $this->assertDatabaseHas('user_avatars', ['user_id' => $user->id]);
+        $this->assertDatabaseMissing('user_avatars', ['user_id' => $other->id]);
+        $this->getJson('/v1/auth/me')->assertOk()->assertJsonPath('data.avatar', $response->json('avatar'));
+        $this->postJson($url, [
+            'avatar' => UploadedFile::fake()->createWithContent('replacement.png', $png),
+        ])->assertOk();
+        $this->assertDatabaseCount('user_avatars', 1);
     }
 
     private function createUser(string $roleSlug, array $attributes = []): User

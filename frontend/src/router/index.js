@@ -37,6 +37,30 @@ export const routes = [
     ],
   },
   {
+    path: '/forgot-password',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'forgot-password',
+        component: () => import('@/views/auth/ForgotPasswordView.vue'),
+        meta: { guestOnly: true },
+      },
+    ],
+  },
+  {
+    path: '/reset-password',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'reset-password',
+        component: ChangePasswordView,
+        meta: { guestOnly: true },
+      },
+    ],
+  },
+  {
     path: '/change-password',
     component: AuthLayout,
     children: [
@@ -67,12 +91,18 @@ export const routes = [
     children: [
       {
         path: '',
-        redirect: '/dashboard',
+        name: 'home',
+      },
+      {
+        path: 'profile',
+        name: 'profile',
+        component: ChangePasswordView,
       },
       {
         path: 'dashboard',
         name: 'dashboard',
         component: DashboardView,
+        meta: { requiredPermission: 'dashboard.view' },
       },
       {
         path: 'clients',
@@ -108,7 +138,7 @@ export const routes = [
         path: 'projects/kanban',
         name: 'projects.kanban',
         component: ProjectKanbanView,
-        meta: { requiredPermission: 'projects.view' },
+        meta: { requiredPermission: 'kanban.view', additionalPermissions: ['projects.view'] },
       },
       {
         path: 'projects/create',
@@ -127,6 +157,12 @@ export const routes = [
         name: 'projects.edit',
         component: ProjectEditView,
         meta: { requiredPermission: 'projects.update' },
+      },
+      {
+        path: 'permissions',
+        name: 'permissions.index',
+        component: () => import('@/views/users/RolePermissionsView.vue'),
+        meta: { administratorOnly: true },
       },
       {
         path: 'users',
@@ -181,6 +217,13 @@ export const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(to) {
+    if (to.hash) {
+      return { el: to.hash, top: 12 }
+    }
+
+    return { top: 0 }
+  },
 })
 
 router.beforeEach(async (to) => {
@@ -197,7 +240,7 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.guestOnly && auth.authenticated) {
-    return { name: auth.mustChangePassword ? 'change-password' : 'dashboard' }
+    return { name: auth.mustChangePassword ? 'change-password' : 'home' }
   }
 
   if (to.meta.requiresAuth && !auth.authenticated) {
@@ -209,12 +252,29 @@ router.beforeEach(async (to) => {
   }
 
   if (to.name === 'change-password' && auth.authenticated && !auth.mustChangePassword) {
-    return { name: 'dashboard' }
+    return { name: 'home' }
   }
 
-  const requiredPermission = to.meta.requiredPermission
+  if (to.meta.administratorOnly && auth.role?.slug !== 'administrador-geral') {
+    return { name: 'forbidden' }
+  }
 
-  if (requiredPermission && !auth.hasPermission(requiredPermission)) {
+  if (to.name === 'home') {
+    const destinations = [
+      ['dashboard.view', 'dashboard'],
+      ['projects.view', 'projects.index'],
+      ['clients.view', 'clients.index'],
+      ['users.view', 'users.index'],
+      ['process_stages.view', 'process-stages.index'],
+      ['task_workflow_stages.view', 'task-workflow-stages.index'],
+    ]
+    const destination = destinations.find(([permission]) => auth.hasPermission(permission))
+    return { name: destination?.[1] ?? (auth.role?.slug === 'administrador-geral' ? 'permissions.index' : 'forbidden') }
+  }
+
+  const requiredPermissions = [to.meta.requiredPermission, ...(to.meta.additionalPermissions ?? [])].filter(Boolean)
+
+  if (requiredPermissions.some((permission) => !auth.hasPermission(permission))) {
     return { name: 'forbidden' }
   }
 

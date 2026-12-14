@@ -15,7 +15,7 @@ class WelcomeUserMailTest extends TestCase
             'name' => 'João Silva',
             'email' => 'joao.silva@example.com',
         ]);
-        $firstAccessUrl = 'http://localhost:5173/first-access?email=joao.silva%40example.com&token=plain-token-123';
+        $firstAccessUrl = 'http://localhost:5174/first-access?email=joao.silva%40example.com&token=plain-token-123';
 
         $mail = new WelcomeUserMail($user, $firstAccessUrl);
         $content = $mail->content();
@@ -54,7 +54,7 @@ class WelcomeUserMailTest extends TestCase
             'name' => 'Maria Oliveira',
             'email' => 'maria.oliveira@example.com',
         ]);
-        $firstAccessUrl = 'http://localhost:5173/first-access?email=maria.oliveira%40example.com&token=another-token';
+        $firstAccessUrl = 'http://localhost:5174/first-access?email=maria.oliveira%40example.com&token=another-token';
 
         Mail::to($user->email)->send(new WelcomeUserMail($user, $firstAccessUrl));
 

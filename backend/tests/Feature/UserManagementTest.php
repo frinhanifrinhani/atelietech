@@ -116,7 +116,7 @@ class UserManagementTest extends TestCase
 
             return $mail->hasTo('nova.pessoa@example.com')
                 && $mail->user->email === 'nova.pessoa@example.com'
-                && Str::startsWith($mail->firstAccessUrl, 'http://localhost:5173/first-access?')
+                && Str::startsWith($mail->firstAccessUrl, 'http://localhost:5174/first-access?')
                 && Str::contains($mail->firstAccessUrl, 'email=nova.pessoa%40example.com')
                 && Str::contains($mail->firstAccessUrl, 'token=');
         });

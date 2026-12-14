@@ -26,6 +26,7 @@ async function loadClients() {
   try {
     const response = await listClients({
       per_page: 50,
+      status: 'ATIVO',
       sort: 'company_name',
       direction: 'asc',
     })
@@ -77,3 +78,4 @@ onMounted(loadClients)
     @submit="submit"
   />
 </template>
+

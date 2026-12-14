@@ -28,9 +28,17 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  cancelTo: {
+    type: [String, Object],
+    default: '/projects',
+  },
+  showHeader: {
+    type: Boolean,
+    default: true,
+  },
 })
 
-const emit = defineEmits(['submit'])
+const emit = defineEmits(['submit', 'cancel'])
 
 const form = reactive({
   client_id: '',
@@ -62,7 +70,7 @@ function submit() {
 
 <template>
   <form class="panel entity-form" @submit.prevent="submit">
-    <div class="entity-form-header">
+    <div v-if="showHeader" class="entity-form-header">
       <div>
         <h2 class="fs-5 mb-1">{{ title }}</h2>
         <p class="text-muted-strong mb-0">Vinculo com cliente e dados principais do projeto</p>
@@ -124,7 +132,8 @@ function submit() {
     </div>
 
     <div class="entity-form-actions">
-      <RouterLink class="btn btn-outline-secondary" to="/projects">Cancelar</RouterLink>
+      <RouterLink v-if="cancelTo" class="btn btn-outline-secondary" :to="cancelTo">Cancelar</RouterLink>
+      <button v-else type="button" class="btn btn-outline-secondary" @click="emit('cancel')">Cancelar</button>
       <button type="submit" class="btn btn-accent" :disabled="loading">
         <span v-if="loading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
         {{ submitLabel }}

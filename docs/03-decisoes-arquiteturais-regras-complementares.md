@@ -81,11 +81,13 @@ Status oficiais:
 
 Cliente: `ATIVO`, `INATIVO`.
 
+Decisao pos-QA: somente Cliente `CLIENT / ATIVO` pode receber novo Projeto ou ser selecionado como novo `client_id` em edicao de Projeto. Cliente `CLIENT / INATIVO` continua preservado em vinculos historicos existentes e nao altera automaticamente seus Projetos.
+
 Projeto: `ATIVO`, `CONCLUIDO`, `CANCELADO`, `INATIVO`.
 
 Tarefa futura: `ABERTA`, `EM_ANDAMENTO`, `CONCLUIDA`, `CANCELADA`.
 
-Subtarefa futura: `PENDENTE`, `CONCLUIDA`, `CANCELADA`.
+Subtarefa: `PENDENTE`, `CONCLUIDA`, `CANCELADA`.
 
 Nao usar IDs numericos fixos de status em regras de negocio.
 
@@ -178,7 +180,7 @@ Status: **ATUALIZADO**
 
 A RN22 avalia tarefas pendentes da etapa de origem do Projeto na iteracao atual.
 
-Consulta conceitual futura:
+Consulta conceitual:
 
 ```text
 tasks.project_id = projeto atual
@@ -193,25 +195,26 @@ Quando `require_completed_tasks = false`, permitir mediante alerta, confirmacao,
 
 ---
 
-## 10. Modelo futuro de Tarefas
+## 10. Modelo de Tarefas
 
 Status: **ATUALIZADO**
 
-Tarefas futuras usam:
+Tarefas usam:
 
 ```text
 project_id
 process_stage_id
 iteration_number
+current_workflow_stage_id
 ```
 
-Nao ha implementacao de Tarefas, Subtarefas ou Anexos nesta refatoracao.
+Nao ha `cycle_id` em Tarefas. Subtarefas pertencem diretamente a Tarefas. Anexos pertencem diretamente a Tarefas a partir do Modulo 09.
 
 ## 10.1 Fluxo configuravel das Tarefas
 
 Status: **DECIDIDO**
 
-Raias futuras de Tarefas usam `task_workflow_stages`, entidade distinta de `process_stages`.
+Raias de Tarefas usam `task_workflow_stages`, entidade distinta de `process_stages`.
 
 Decisoes:
 
@@ -226,13 +229,37 @@ Decisoes:
 - status finais permitidos no MVP: `CONCLUIDA` e `CANCELADA`;
 - raia inicial nao pode ser final;
 - raia inicial ativa nao pode ser inativada;
-- inativacao de raia final fica estruturalmente permitida enquanto Tarefas ainda nao existem.
+- inativacao de raia nao final e bloqueada quando houver tarefa nao removida atualmente posicionada nela.
 
-No Modulo de Tarefas, uma tarefa nova sera criada na raia ativa inicial e com status `TASK / ABERTA`. Ao sair da inicial pela primeira vez, recebera `started_at` e `TASK / EM_ANDAMENTO`. Ao entrar em raia final, recebera `task_workflow_stage.final_status_id` e `completed_at`.
+Uma tarefa nova e criada na raia ativa inicial e com status `TASK / ABERTA`. Ao sair da inicial pela primeira vez, recebe `started_at` e `TASK / EM_ANDAMENTO`. Ao entrar em raia final, recebe `task_workflow_stage.final_status_id` e `completed_at`.
 
 ---
 
+## 10.2 Subtarefas
+
+Status: **DECIDIDO**
+
+Subtarefas pertencem obrigatoriamente a uma Tarefa e nao existem de forma independente.
+
+Decisoes:
+
+- nao ha Kanban proprio de Subtarefas;
+- nao ha workflow configuravel de Subtarefas;
+- Subtarefas usam status centralizados `SUBTASK / PENDENTE`, `SUBTASK / CONCLUIDA` e `SUBTASK / CANCELADA`;
+- responsavel principal e opcional;
+- colaboradores sao opcionais e multiplos;
+- responsavel nao pode permanecer como colaborador da mesma Subtarefa;
+- `subtasks.update` autoriza concluir, cancelar e reabrir no MVP;
+- conclusao e cancelamento preenchem `completed_at`;
+- reabertura retorna para `PENDENTE` e limpa `completed_at`;
+- Subtarefas nao alteram automaticamente o estado, a raia, `started_at` ou `completed_at` da Tarefa pai;
+- Subtarefas nao participam diretamente da RN22;
+- rastreabilidade usa `audit_logs`, sem historico paralelo.
+---
+
 ## 11. Permissoes oficiais
+
+A [administração de permissões](modules/11-administracao-permissoes.md) permite alterar atribuições por perfil com auditoria. O acesso ao Dashboard exige `dashboard.view`. O Kanban de projetos exige `projects.view` e `kanban.view`.
 
 Projetos:
 
@@ -253,10 +280,10 @@ Permissoes antigas da arquitetura substituida devem ser removidas de `permission
 Matriz inicial:
 
 - Administrador Geral: todas as permissoes.
-- Gerente: permissoes atuais de clientes e CRUD basico de projetos.
-- Product Owner: CRUD basico de projetos.
-- Scrum Master: `projects.view`, `projects.move`.
-- Desenvolvedor: permissoes futuras de tarefas/subtarefas ja definidas.
+- Gerente: permissoes atuais de clientes, CRUD basico de projetos e operacao completa de tarefas.
+- Product Owner: CRUD basico de projetos e operacao completa de tarefas.
+- Scrum Master: `projects.view`, `projects.move`, `tasks.view`, `tasks.assign`, `tasks.move`.
+- Desenvolvedor: `projects.view`, `tasks.view`, `tasks.move` e permissoes operacionais de subtarefas. `projects.view` autoriza listagem e detalhe. Com `kanban.view`, autoriza também o quadro em modo de visualização, sem conceder criacao, edicao, exclusao, inativacao ou movimentacao de Projetos.
 
 `projects.start_iteration`, `projects.complete` e `projects.cancel` ficam inicialmente apenas com Administrador Geral ate decisao funcional especifica.
 
@@ -304,17 +331,21 @@ Estrategia:
 - E-mail do cliente obrigatorio e nao unico.
 - Raias de tarefas com `is_initial`, `is_final` e `final_status_id`.
 - Responsavel principal opcional e colaboradores para tarefas/subtarefas.
-- Laravel Filesystem para anexos futuros.
+- Laravel Filesystem para anexos.
+- Anexos de Tarefa usam storage privado, download autenticado, disk configuravel por `ATTACHMENTS_DISK`, limite de 10 MB, allowlist conservadora de extensoes/MIME e soft delete preservando o arquivo fisico.
+- Anexos nao armazenam binario no banco e nao expõem `path`, `stored_name` ou `disk` na API.
 - Sem snapshots de nome/ordem em historicos no MVP.
 
 ---
 
 ## 15. Fora desta refatoracao
 
-- Implementar Tarefas;
-- implementar Subtarefas;
-- implementar Anexos;
-- implementar Kanban completo com drag-and-drop;
 - administrar status por usuario;
 - ampliar granularidade de permissoes de atribuicao;
 - multiplos perfis por usuario.
+
+## Hardening e implantação da v1.0.0
+
+As origens CORS operacionais são configuradas por `FRONTEND_URL` e `PUBLIC_SITE_ORIGIN`. As origens de desenvolvimento pré-cadastradas são adicionadas quando `APP_ENV=local`.
+
+As rotas públicas de login, primeiro acesso, reenvio e recuperação têm limites independentes por rota e IP. Consulte o [Módulo 11](modules/11-hardening-finalizacao-mvp.md) para implementação, evidências e pendências.

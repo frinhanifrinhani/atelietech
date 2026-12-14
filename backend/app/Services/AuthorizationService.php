@@ -17,7 +17,7 @@ class AuthorizationService
         $user->loadMissing('role.permissions');
 
         return $user->role?->permissions
-            ->filter(fn ($permission): bool => (bool) $permission->is_active)
+            ->filter(fn ($permission): bool => $permission->is_active && $user->role->allowsPermission($permission->slug))
             ->pluck('slug')
             ->sort()
             ->values()

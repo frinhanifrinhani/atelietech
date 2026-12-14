@@ -1,0 +1,36 @@
+<?php
+
+return [
+    'disk' => env('ATTACHMENTS_DISK', 'local'),
+    'max_size_kb' => 10 * 1024,
+    'max_size_bytes' => 10 * 1024 * 1024,
+    'allowed_extensions' => [
+        'pdf',
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'doc',
+        'docx',
+        'xls',
+        'xlsx',
+        'txt',
+        'csv',
+        'zip',
+    ],
+    'allowed_mime_types' => [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'text/plain',
+        'text/csv',
+        'application/csv',
+        'application/zip',
+        'application/x-zip-compressed',
+    ],
+];
