@@ -48,6 +48,7 @@ class AuthController extends Controller
         $result = $this->authentication->changePassword(
             $request->user(),
             $request->string('password')->toString(),
+            $request->validated('current_password'),
         );
 
         return response()->json([
@@ -55,6 +56,37 @@ class AuthController extends Controller
             'user' => (new UserResource($result['user']))->resolve($request),
             'token' => $result['token'],
             'permissions' => $result['permissions'],
+        ]);
+    }
+
+    public function requestPasswordReset(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['email' => ['required', 'string', 'email', 'max:255']]);
+        $this->authentication->requestPasswordReset($validated['email']);
+
+        return response()->json([
+            'message' => 'Se a conta estiver apta a recuperar a senha, você receberá um link por e-mail. Confira também a caixa de spam.',
+        ]);
+    }
+
+    public function resetPassword(FirstAccessRequest $request): JsonResponse
+    {
+        $this->authentication->resetPassword(
+            $request->string('email')->toString(),
+            $request->string('token')->toString(),
+            $request->string('password')->toString(),
+        );
+
+        return response()->json(['message' => 'Senha redefinida com sucesso.']);
+    }
+
+    public function resendFirstAccess(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['email' => ['required', 'string', 'email', 'max:255']]);
+        $this->authentication->resendFirstAccess($validated['email']);
+
+        return response()->json([
+            'message' => 'Se houver um primeiro acesso pendente para este e-mail, você receberá um link. Confira também a caixa de spam.',
         ]);
     }
 

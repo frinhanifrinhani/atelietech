@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/dateUtils'
 
 const auth = useAuthStore()
+const canFilterByClient = computed(() => auth.hasPermission('clients.view'))
 const route = useRoute()
 
 const projects = ref([])
@@ -72,7 +73,7 @@ async function loadProjects(nextPage = 1) {
       page: nextPage,
       per_page: filters.perPage,
       search: filters.search || undefined,
-      client_id: filters.clientId || undefined,
+      client_id: canFilterByClient.value ? filters.clientId || undefined : undefined,
       status: filters.status || undefined,
       sort: filters.sort,
       direction: filters.direction,
@@ -141,19 +142,19 @@ async function confirm() {
 }
 
 onMounted(() => {
-  if (route.query.client_id) {
+  if (canFilterByClient.value && route.query.client_id) {
     filters.clientId = Number(route.query.client_id)
   }
 
-  loadClients()
+  if (canFilterByClient.value) loadClients()
   loadProjects()
 })
 </script>
 
 <template>
-  <PageHeader title="Projetos" subtitle="Gerencie projetos vinculados aos clientes">
+  <PageHeader title="Projetos" subtitle="Consulte projetos e abra suas tarefas">
     <template #actions>
-      <RouterLink class="btn btn-outline-primary" to="/projects/kanban">Kanban</RouterLink>
+      <RouterLink v-if="auth.hasPermission('kanban.view')" class="btn btn-outline-primary" to="/projects/kanban">Kanban</RouterLink>
       <RouterLink v-if="auth.hasPermission('projects.create')" class="btn btn-accent" to="/projects/create">
         Novo projeto
       </RouterLink>
@@ -175,7 +176,7 @@ onMounted(() => {
           placeholder="Projeto, cliente ou documento"
         />
       </div>
-      <div class="filter-field">
+      <div v-if="canFilterByClient" class="filter-field">
         <label for="project_client" class="form-label">Cliente</label>
         <select id="project_client" v-model="filters.clientId" class="form-select" :disabled="loadingClients">
           <option value="">Todos</option>
@@ -260,6 +261,7 @@ onMounted(() => {
               </RouterLink>
               <div v-else class="fw-semibold">{{ project.name }}</div>
               <div class="small text-muted-strong">{{ project.description || 'Descricao nao informada' }}</div>
+              <RouterLink v-if="auth.hasPermission('tasks.view')" class="d-block small mt-1" :to="{ name: 'projects.show', params: { id: project.id }, hash: '#tarefas' }" :aria-label="'Ver tarefas de ' + project.name">Ver tarefas</RouterLink>
             </td>
             <td data-label="Cliente">
               <RouterLink
@@ -293,6 +295,11 @@ onMounted(() => {
                   <li>
                     <RouterLink v-if="auth.hasPermission('projects.view')" class="dropdown-item" :to="`/projects/${project.id}`">
                       Visualizar
+                    </RouterLink>
+                  </li>
+                  <li>
+                    <RouterLink v-if="auth.hasPermission('tasks.view')" class="dropdown-item" :to="`/projects/${project.id}#tarefas`">
+                      Tarefas
                     </RouterLink>
                   </li>
                   <li>

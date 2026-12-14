@@ -73,6 +73,8 @@ Usuarios criados pelo fluxo administrativo recebem e-mail com link unico de prim
 
 ---
 
+Links de primeiro acesso expirados podem ser reenviados. Contas ativas que já concluíram o primeiro acesso podem recuperar a senha via e-mail. Em **Meu perfil**, o usuário pode alterar a foto e confirmar a senha atual para definir uma nova. Consulte o [módulo de autenticação e usuários](modules/01-autenticacao-usuarios.md).
+
 ## 3. Banco de dados
 
 O banco de dados sera PostgreSQL. Toda criacao ou alteracao estrutural deve ser feita por Laravel Migrations. Migrations historicas ja aplicadas nao devem ser reescritas silenciosamente; mudancas estruturais posteriores usam migrations incrementais.
@@ -104,6 +106,8 @@ User -> Role -> Permissions
 Nao deve haver regra baseada no nome do perfil. Administrador Geral tambem recebe acesso por `role_permissions`.
 
 ## 4.3 Permissoes oficiais
+
+O Administrador Geral edita as permissões dos demais perfis ativos em [Administração → Permissões](modules/11-administracao-permissoes.md). O Dashboard exige `dashboard.view`. O Kanban de projetos exige `kanban.view` em conjunto com `projects.view`.
 
 Usuarios:
 
@@ -229,6 +233,7 @@ projects.move
 Desenvolvedor:
 
 ```text
+projects.view
 tasks.view
 tasks.move
 subtasks.view
@@ -302,15 +307,17 @@ Subtarefa -> SUBTASK / PENDENTE
 
 ## 6. Clientes
 
-Um cliente pode possuir varios projetos. O cadastro aceita CPF ou CNPJ por `document_type` e `document_number`, telefone, endereco, e-mail obrigatorio, ramo de atividade, resumo inicial, data de cadastro e status.
+Um cliente pode possuir varios projetos. O cadastro aceita CPF ou CNPJ por `document_type` e `document_number`, telefone, CEP, rua, cidade, UF, complemento, e-mail obrigatorio, ramo de atividade, resumo inicial, data de cadastro e status.
 
 Documento fiscal e obrigatorio, numerico, validado por digitos verificadores e unico por tipo e numero. E-mail e obrigatorio, com formato valido, sem unicidade obrigatoria.
 
 ---
 
+O cadastro e a edição consultam o ViaCEP após o preenchimento dos oito dígitos do CEP. Rua, cidade e UF podem ser preenchidas manualmente.
+
 ## 7. Projetos e iteracoes
 
-Um cliente pode possuir varios projetos. Um projeto pertence obrigatoriamente a um cliente.
+Um cliente pode possuir varios projetos. Um projeto pertence obrigatoriamente a um cliente. Novos projetos e alteracoes de vinculo so podem usar Cliente `CLIENT / ATIVO`. Cliente `CLIENT / INATIVO` permanece associado a projetos historicos existentes, mas nao pode receber novo projeto nem ser selecionado como novo vinculo.
 
 O Projeto e a entidade operacional que percorre diretamente as etapas do processo. Cada projeto possui:
 
@@ -462,7 +469,7 @@ Cancelamento e estado funcional. Exclusao e soft delete por `deleted_at`.
 
 ## 15. Tarefas
 
-Tarefas ainda nao sao implementadas nesta refatoracao, mas sua modelagem futura deve usar:
+Tarefas usam:
 
 ```text
 project_id
@@ -470,7 +477,7 @@ process_stage_id
 iteration_number
 ```
 
-Uma nova tarefa so podera ser criada para:
+Uma nova tarefa so pode ser criada para:
 
 ```text
 tasks.project_id = projeto atual
@@ -541,7 +548,7 @@ COMPLETE
 CANCEL
 ```
 
-Tarefas e subtarefas seguem a modelagem futura ja definida para workflow, atribuicoes, conclusao, cancelamento e reabertura.
+Tarefas seguem a modelagem atual definida para workflow, atribuicoes, conclusao, cancelamento e reabertura. Subtarefas usam audit_logs para criacao, edicao, exclusao, conclusao, cancelamento, reabertura e atribuicoes.
 
 Historicos de etapas referenciam IDs. Nao utilizar snapshots de nome ou ordem no MVP.
 
@@ -583,15 +590,15 @@ Nova iteracao incrementa o contador, retorna para a primeira etapa ativa, regist
 
 ## RN09 - Tarefas
 
-Toda tarefa futura pertence a um projeto, a uma etapa de origem e a uma iteracao.
+Toda tarefa pertence a um projeto, a uma etapa de origem e a uma iteracao.
 
 ## RN10 - Criacao de tarefas
 
-Nova tarefa futura somente podera ser criada na etapa atual e iteracao atual do projeto.
+Nova tarefa somente podera ser criada na etapa atual e iteracao atual do projeto.
 
 ## RN11 - Fluxo das tarefas
 
-Toda tarefa futura possui raia atual dentro do fluxo configuravel de tarefas.
+Toda tarefa possui raia atual dentro do fluxo configuravel de tarefas.
 
 ## RN12 - Raias das tarefas
 
@@ -599,7 +606,7 @@ Raias das tarefas serao configuraveis pelo sistema.
 
 ## RN13 - Movimentacao da tarefa
 
-Toda movimentacao entre raias devera gerar historico.
+Toda movimentacao entre raias gera auditoria.
 
 ## RN14 - Responsaveis e colaboradores
 
@@ -691,7 +698,45 @@ Modulo 05 - Kanban do Processo:
 - colunas por etapas;
 - movimentacao reutilizando ProjectService.
 
-Modulos posteriores: configuracao de fluxo de tarefas, tarefas, Kanban de tarefas, subtarefas, anexos e auditoria ampliada.
+Modulo 06 - Configuracao do Fluxo das Tarefas:
+
+- cadastro de raias;
+- edicao;
+- reordenacao;
+- ativacao/inativacao;
+- raia inicial;
+- raias finais.
+
+Modulo 07 - Tarefas:
+
+- cadastro;
+- edicao;
+- movimentacao no fluxo;
+- responsavel;
+- colaboradores;
+- Kanban contextual ao Projeto;
+- RN22 real.
+
+Modulo 08 - Subtarefas:
+
+- decomposicao simples de Tarefas;
+- status centralizados;
+- responsavel e colaboradores;
+- conclusao, cancelamento e reabertura;
+- auditoria geral;
+- integracao ao detalhe da Tarefa.
+
+Modulo 09 - Anexos:
+
+- anexos privados de Tarefas;
+- upload com limite de 10 MB e allowlist de tipos;
+- download autenticado;
+- exclusao logica preservando arquivo fisico;
+- auditoria de upload e exclusao.
+
+Módulo 10 - [Dashboard](modules/10-dashboard-visao-gerencial.md) com indicadores, gráficos de projetos e tarefas e lista de projetos em andamento.
+
+[Administração de permissões](modules/11-administracao-permissoes.md) com edição por perfil e auditoria.
 
 ---
 
@@ -699,9 +744,11 @@ Modulos posteriores: configuracao de fluxo de tarefas, tarefas, Kanban de tarefa
 
 Ficam fora desta refatoracao:
 
-- Tarefas, subtarefas e anexos;
 - administracao de status por usuarios;
 - multiplos perfis por usuario;
 - clientes estrangeiros;
 - antivirus para anexos;
 - snapshots historicos de nome/ordem das etapas.
+
+
+

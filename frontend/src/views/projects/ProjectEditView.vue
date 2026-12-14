@@ -26,7 +26,7 @@ async function loadData() {
   try {
     const [projectResponse, clientResponse] = await Promise.all([
       getProject(route.params.id),
-      listClients({ per_page: 50, sort: 'company_name', direction: 'asc' }),
+      listClients({ per_page: 50, status: 'ATIVO', sort: 'company_name', direction: 'asc' }),
     ])
 
     project.value = projectResponse
@@ -79,3 +79,4 @@ onMounted(loadData)
     @submit="submit"
   />
 </template>
+

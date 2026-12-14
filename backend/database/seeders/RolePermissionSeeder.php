@@ -18,6 +18,8 @@ class RolePermissionSeeder extends Seeder
     ];
 
     private const PERMISSIONS = [
+        'dashboard.view',
+        'kanban.view',
         'users.view',
         'users.create',
         'users.update',
@@ -72,18 +74,34 @@ class RolePermissionSeeder extends Seeder
             'projects.create',
             'projects.update',
             'projects.delete',
+            'tasks.view',
+            'tasks.create',
+            'tasks.update',
+            'tasks.assign',
+            'tasks.move',
+            'tasks.delete',
         ],
         'product-owner' => [
             'projects.view',
             'projects.create',
             'projects.update',
             'projects.delete',
+            'tasks.view',
+            'tasks.create',
+            'tasks.update',
+            'tasks.assign',
+            'tasks.move',
+            'tasks.delete',
         ],
         'scrum-master' => [
             'projects.view',
             'projects.move',
+            'tasks.view',
+            'tasks.assign',
+            'tasks.move',
         ],
         'desenvolvedor' => [
+            'projects.view',
             'tasks.view',
             'tasks.move',
             'subtasks.view',
@@ -122,9 +140,11 @@ class RolePermissionSeeder extends Seeder
             $roles['administrador-geral']->permissions()->sync($permissions->pluck('id')->all());
 
             foreach (self::MATRIX as $roleSlug => $permissionSlugs) {
-                $roles[$roleSlug]->permissions()->sync(
-                    $permissions->only($permissionSlugs)->pluck('id')->all()
-                );
+                if ($roles[$roleSlug]->wasRecentlyCreated) {
+                    $roles[$roleSlug]->permissions()->sync(
+                        $permissions->only([...$permissionSlugs, 'dashboard.view', 'kanban.view'])->pluck('id')->all()
+                    );
+                }
             }
         });
     }

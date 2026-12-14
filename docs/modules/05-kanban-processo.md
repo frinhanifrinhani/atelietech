@@ -40,7 +40,7 @@ GET /v1/projects/kanban
 Permissao exigida:
 
 ```text
-projects.view
+projects.view + kanban.view
 ```
 
 Resposta resumida para visualizacao:
@@ -109,7 +109,7 @@ Permissao exigida para mover:
 projects.move
 ```
 
-Usuarios com `projects.view` sem `projects.move` acessam o quadro em modo somente leitura.
+Usuários com `projects.view` e `kanban.view` acessam o quadro. A movimentação exige também `projects.move`. O Desenvolvedor recebe as permissões de visualização na matriz inicial. Os perfis sem `clients.view` continuam podendo abrir o quadro e a lista de projetos conforme suas permissões, com o filtro de Cliente oculto.
 
 ## Rollback E Erros
 
@@ -129,7 +129,9 @@ A RN22 permanece no backend. O Kanban nao calcula tarefas pendentes nem cria tar
 
 Se a API exigir justificativa, o frontend abre modal, exige preenchimento e reenvia a mesma operacao com `justification`.
 
-Enquanto o modulo de Tarefas nao existe, a contagem atual segue o comportamento do backend, que considera zero tarefas pendentes.
+Com o Modulo 07, a RN22 possui validacao real de tarefas pendentes no `ProjectService`. A pendencia considera tarefas nao removidas da iteracao atual e etapa atual do Projeto cuja raia atual em `task_workflow_stages` nao seja final.
+
+Se a etapa exige conclusao, a API bloqueia a movimentacao. Se nao exige, mas houver pendencias, a API exige justificativa e grava a quantidade/justificativa em `project_stage_movements`.
 
 ## Frontend
 
@@ -161,7 +163,7 @@ A tela exibe:
 
 Backend:
 
-- autenticacao e permissao `projects.view` no endpoint Kanban;
+- autenticação e permissões `projects.view` e `kanban.view` no endpoint do Kanban;
 - etapas ativas ordenadas;
 - projetos nas etapas corretas;
 - cliente, status e iteracao na resposta;
@@ -180,6 +182,8 @@ Frontend:
 
 - Nao ha swimlanes.
 - Nao ha criacao de Projeto diretamente em uma coluna.
-- Nao ha tarefas, subtarefas, anexos ou progresso de tarefas no card.
+- O card do Projeto nao exibe progresso detalhado de tarefas; a gestao de tarefas fica no detalhe do Projeto.
 - O endpoint do Kanban nao pagina por coluna no MVP.
 - A alternativa acessivel de movimentacao continua preservada no detalhe do Projeto.
+
+

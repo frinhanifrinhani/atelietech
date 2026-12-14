@@ -64,7 +64,7 @@ onMounted(loadUser)
       </div>
       <div class="col-12 col-lg-6">
         <div class="text-muted-strong small mb-1">Situacao</div>
-        <StatusBadge :active="user.is_active" />
+        <StatusBadge :active="user.is_active" :pending="user.must_change_password" />
       </div>
       <div class="col-12 col-lg-6">
         <div class="text-muted-strong small mb-1">Criado em</div>

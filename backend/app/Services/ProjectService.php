@@ -12,6 +12,7 @@ use App\Repositories\ClientRepository;
 use App\Repositories\ProjectRepository;
 use App\Repositories\ProjectStageMovementRepository;
 use App\Repositories\StatusRepository;
+use App\Repositories\TaskRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class ProjectService
         private readonly ProjectStageMovementRepository $movements,
         private readonly ClientRepository $clients,
         private readonly StatusRepository $statuses,
+        private readonly TaskRepository $tasks,
         private readonly AuditLogService $auditLogs,
     ) {
     }
@@ -172,7 +174,7 @@ class ProjectService
             $pendingTasksCount = $this->pendingTasksCount($project, $project->currentProcessStage);
             if ($pendingTasksCount > 0 && $project->currentProcessStage?->require_completed_tasks) {
                 throw ValidationException::withMessages([
-                    'to_process_stage_id' => ['Existem tarefas pendentes nesta etapa.'],
+                    'to_process_stage_id' => ["Nao e possivel mover o projeto. Existem {$pendingTasksCount} tarefas pendentes nesta etapa."],
                 ]);
             }
 
@@ -331,6 +333,12 @@ class ProjectService
             ]);
         }
 
+        if ($client->status?->entity_type !== Status::CLIENT || $client->status?->slug !== Status::CLIENT_ACTIVE) {
+            throw ValidationException::withMessages([
+                'client_id' => ['O cliente selecionado esta inativo e nao pode receber novos projetos.'],
+            ]);
+        }
+
         return $client;
     }
 
@@ -366,7 +374,11 @@ class ProjectService
 
     private function pendingTasksCount(Project $project, ?ProcessStage $stage): int
     {
-        return 0;
+        if (! $stage) {
+            return 0;
+        }
+
+        return $this->tasks->pendingCountForProjectStage($project, $stage);
     }
 
     private function projectStatus(string $slug): Status
@@ -436,3 +448,7 @@ class ProjectService
         ];
     }
 }
+
+
+
+

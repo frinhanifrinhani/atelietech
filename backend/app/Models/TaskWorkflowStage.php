@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TaskWorkflowStage extends Model
 {
@@ -33,6 +34,11 @@ class TaskWorkflowStage extends Model
     public function finalStatus(): BelongsTo
     {
         return $this->belongsTo(Status::class, 'final_status_id');
+    }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class, 'current_workflow_stage_id');
     }
 
     public function scopeInitial(Builder $query): Builder

@@ -168,7 +168,11 @@ onMounted(async () => {
       </div>
       <div class="detail-item detail-item--wide">
         <div class="text-muted-strong small mb-1">Endereco</div>
-        <div>{{ client.address || 'Nao informado' }}</div>
+        <div v-if="client.street || client.city || client.state || client.postal_code">
+          {{ [client.street, [client.city, client.state].filter(Boolean).join(' - '), client.postal_code?.replace(/^(\d{5})(\d{3})$/, '$1-$2')].filter(Boolean).join(', ') }}
+        </div>
+        <div v-if="client.address">{{ client.address }}</div>
+        <div v-else-if="!client.street && !client.city && !client.state && !client.postal_code">Não informado</div>
       </div>
       <div class="detail-item">
         <div class="text-muted-strong small mb-1">Ramo de atividade</div>

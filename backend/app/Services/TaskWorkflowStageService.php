@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Status;
 use App\Models\TaskWorkflowStage;
 use App\Models\User;
+use App\Repositories\TaskRepository;
 use App\Repositories\TaskWorkflowStageRepository;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class TaskWorkflowStageService
 
     public function __construct(
         private readonly TaskWorkflowStageRepository $stages,
+        private readonly TaskRepository $tasks,
         private readonly AuditLogService $auditLogs,
     ) {
     }
@@ -143,6 +145,12 @@ class TaskWorkflowStageService
             if (! $isActive && $stage->is_initial) {
                 throw ValidationException::withMessages([
                     'is_active' => ['A raia inicial nao pode ser inativada. Defina outra raia como inicial antes de inativa-la.'],
+                ]);
+            }
+
+            if (! $isActive && $this->tasks->activeTasksInNonFinalStage($stage) > 0) {
+                throw ValidationException::withMessages([
+                    'is_active' => ['Nao e possivel inativar uma raia com tarefas nao finalizadas posicionadas nela.'],
                 ]);
             }
 

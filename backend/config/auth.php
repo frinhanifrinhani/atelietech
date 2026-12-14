@@ -99,6 +99,12 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+        'account_recovery' => [
+            'provider' => 'users',
+            'table' => 'account_recovery_tokens',
+            'expire' => 60,
+            'throttle' => 60,
+        ],
     ],
 
     /*

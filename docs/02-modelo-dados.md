@@ -30,7 +30,7 @@ Cliente -> Projeto -> iteration_number -> current_process_stage -> Tarefas
 11. Colaborador da tarefa
 12. Subtarefa
 13. Colaborador da subtarefa
-14. Anexo da tarefa
+14. Anexo
 15. Historico de movimentacao da tarefa
 16. Historico/auditoria geral
 17. Token Sanctum
@@ -39,7 +39,7 @@ Cliente -> Projeto -> iteration_number -> current_process_stage -> Tarefas
 
 ## 2. Estrategia de IDs
 
-Usar chaves primarias tecnicas `id()`/`bigIncrements`. Tarefas futuras tambem possuem identificador publico unico e imutavel `tasks.task_code` no formato `TASK-000001`.
+Usar chaves primarias tecnicas `id()`/`bigIncrements`. Tarefas possuem identificador publico unico e imutavel `tasks.task_code` no formato `TASK-000001`.
 
 ---
 
@@ -85,6 +85,8 @@ clients.create
 clients.update
 clients.inactivate
 clients.delete
+dashboard.view
+kanban.view
 projects.view
 projects.create
 projects.update
@@ -144,7 +146,11 @@ Cada usuario possui somente um perfil no MVP.
 
 ## 3.5 `password_reset_tokens`
 
-Tabela padrao do Laravel usada para token/hash de primeiro acesso.
+Tabela padrão do Laravel usada para armazenar o hash do token de primeiro acesso.
+
+`account_recovery_tokens` usa `email` como chave primária e armazena `token` (hash) e `created_at` para recuperação de senha em contas com primeiro acesso concluído.
+
+`user_avatars` armazena uma imagem por conta. `user_id` é chave primária e referência a `users.id` com exclusão em cascata. `image` guarda a URL de dados da foto validada.
 
 ## 3.6 `personal_access_tokens`
 
@@ -193,7 +199,7 @@ SUBTASK / CANCELADA
 
 Clientes atendidos.
 
-Campos: `id`, `status_id`, `company_name`, `document_type`, `document_number`, `phone`, `address`, `email`, `business_area`, `initial_project_summary`, `registered_at`, timestamps, `deleted_at`.
+Campos: `id`, `status_id`, `company_name`, `document_type`, `document_number`, `phone`, `address`, `postal_code`, `street`, `city`, `state`, `email`, `business_area`, `initial_project_summary`, `registered_at`, timestamps, `deleted_at`.
 
 Constraints:
 
@@ -329,7 +335,7 @@ Multiplas raias finais sao permitidas. A raia inicial nao deve ser final.
 
 ## 3.13 `tasks`
 
-Tarefas futuras criadas em uma etapa de um projeto e em uma iteracao.
+Tarefas criadas em uma etapa de um projeto e em uma iteracao.
 
 | Campo | Tipo PostgreSQL | Obrigatorio | Observacoes |
 | --- | --- | --- | --- |
@@ -338,7 +344,7 @@ Tarefas futuras criadas em uma etapa de um projeto e em uma iteracao.
 | `project_id` | `bigint` | sim | FK `projects(id)` |
 | `process_stage_id` | `bigint` | sim | FK `process_stages(id)`; etapa de origem |
 | `iteration_number` | `integer` | sim | iteracao de origem |
-| `current_workflow_stage_id` | `bigint` | sim | FK da raia atual |
+| `current_workflow_stage_id` | `bigint` | sim | FK `task_workflow_stages(id)`; raia atual |
 | `status_id` | `bigint` | sim | FK `statuses(id)`; deve ser TASK |
 | `responsible_user_id` | `bigint` | nao | FK `users(id)` |
 | `title` | `varchar(200)` | sim | titulo |
@@ -350,24 +356,77 @@ Tarefas futuras criadas em uma etapa de um projeto e em uma iteracao.
 | `created_by_user_id` | `bigint` | nao | FK `users(id)` |
 | `deleted_at` | `timestamp with time zone` | nao | soft delete |
 
-Validacoes futuras:
+Validacoes:
 
 - `project_id` deve ser o projeto atual;
 - `process_stage_id` deve ser igual a `projects.current_process_stage_id` na criacao;
 - `iteration_number` deve ser igual a `projects.iteration_number` na criacao;
 - nao permitir criacao retroativa.
 
-Indices futuros:
+Indices:
 
 - `tasks(project_id)`;
 - `tasks(project_id, process_stage_id, iteration_number)`;
-- demais indices de workflow, status, responsavel e datas.
+- `tasks(project_id, iteration_number, process_stage_id, current_workflow_stage_id)`;
+- demais indices de workflow, status, responsavel, datas e soft delete.
 
-## 3.14 Demais tabelas futuras
+`task_collaborators` possui `unique(task_id, user_id)` e guarda `added_by_user_id` e `added_at`.
 
-`task_collaborators`, `subtasks`, `subtask_collaborators`, `task_attachments` e `task_workflow_movements` seguem o desenho de responsavel principal opcional, colaboradores N:N, anexos por Laravel Filesystem e historico de workflow.
+## 3.14 `subtasks`
 
-## 3.15 `audit_logs`
+Subtarefas vinculadas obrigatoriamente a uma Tarefa.
+
+Campos: `id`, `task_id`, `status_id`, `title`, `description`, `responsible_user_id`, `created_by_user_id`, `completed_at`, timestamps e `deleted_at`.
+
+Relacionamentos:
+
+- `task_id -> tasks.id`;
+- `status_id -> statuses.id`, com `entity_type = SUBTASK`;
+- `responsible_user_id -> users.id`;
+- `created_by_user_id -> users.id`.
+
+`completed_at` representa encerramento por conclusao ou cancelamento. Reabertura limpa `completed_at`.
+
+## 3.15 `subtask_collaborators`
+
+Pivot de colaboradores de Subtarefas.
+
+Campos: `id`, `subtask_id`, `user_id`, `added_by_user_id`, `added_at`, `created_at`.
+
+Constraint: `unique(subtask_id, user_id)`.
+
+A pivot nao usa soft delete no MVP.
+
+## 3.16 `attachments`
+
+Anexos privados vinculados diretamente a Tarefas.
+
+Campos: `id`, `task_id`, `original_name`, `stored_name`, `path`, `disk`, `mime_type`, `extension`, `size`, `uploaded_by_user_id`, timestamps e `deleted_at`.
+
+Relacionamentos:
+
+- `task_id -> tasks.id`;
+- `uploaded_by_user_id -> users.id`.
+
+Regras:
+
+- arquivos sao armazenados via Laravel Filesystem em disk configuravel;
+- o conteudo binario nao e armazenado no banco;
+- API nao retorna `path`, `stored_name` ou `disk`;
+- exclusao funcional usa soft delete e preserva o arquivo fisico.
+
+Indices:
+
+- `attachments(task_id)`;
+- `attachments(uploaded_by_user_id)`;
+- `attachments(deleted_at)`;
+- `attachments(task_id, deleted_at)`.
+
+## 3.17 Demais tabelas futuras
+
+`task_workflow_movements` permanece para modulo posterior. O Modulo 07 implementa `tasks` e `task_collaborators`; o Modulo 08 implementa `subtasks` e `subtask_collaborators`; o Modulo 09 implementa `attachments`.
+
+## 3.18 `audit_logs`
 
 Auditoria geral.
 
@@ -377,7 +436,7 @@ Clientes: `CREATE`, `UPDATE`, `DELETE`.
 
 Projetos: `CREATE`, `UPDATE`, `DELETE`, `MOVE`, `START_ITERATION`, `COMPLETE`, `CANCEL`.
 
-Tarefas e subtarefas futuras: workflow, conclusao, cancelamento, reabertura e atribuicoes.
+Tarefas: workflow, conclusao, cancelamento, reabertura e atribuicoes. Subtarefas: criacao, edicao, exclusao, conclusao, cancelamento, reabertura e atribuicoes. Anexos: upload e exclusao logica.
 
 ---
 
@@ -397,7 +456,7 @@ Tarefas e subtarefas futuras: workflow, conclusao, cancelamento, reabertura e at
 - `process_stages` 1:N `tasks` como etapa de origem
 - `task_workflow_stages` 1:N `tasks` como raia atual
 - `tasks` 1:N `subtasks`
-- `tasks` 1:N `task_attachments`
+- `tasks` 1:N `attachments`
 - `tasks` 1:N `task_workflow_movements`
 - `tasks` N:N `users` via `task_collaborators`
 - `subtasks` N:N `users` via `subtask_collaborators`
@@ -429,7 +488,7 @@ clients
                       N --- 1 users (responsible_user_id)
                       N --- N users via task_collaborators
                       1 --- N subtasks
-                      1 --- N task_attachments
+                      1 --- N attachments
                       1 --- N task_workflow_movements
 
 users
@@ -451,11 +510,12 @@ users
 9. Etapas e raias nao possuem unicidade obrigatoria em `sort_order`.
 10. Reordenacao e transacional via Service.
 11. Etapa ativa em uso por Projeto `PROJECT / ATIVO` nao pode ser inativada.
-12. Raias finais de tarefas exigem `final_status_id` terminal de `TASK`.
-13. Deve existir somente uma raia ativa inicial de tarefas.
-14. A raia inicial de tarefas nao pode ser tambem final.
-15. Tarefa futura so pode ser criada na etapa atual e iteracao atual do projeto.
-16. Historicos de etapa referenciam IDs, sem snapshots no MVP.
+12. Tarefas sao criadas automaticamente na etapa atual, iteracao atual e raia inicial ativa.
+13. Raias finais de tarefas exigem `final_status_id` terminal de `TASK`.
+14. Deve existir somente uma raia ativa inicial de tarefas.
+15. A raia inicial de tarefas nao pode ser tambem final.
+16. Tarefa so pode ser criada na etapa atual e iteracao atual do projeto.
+17. Historicos de etapa referenciam IDs, sem snapshots no MVP.
 
 ---
 
@@ -503,8 +563,9 @@ Projetos existentes recebem `iteration_number = 1` e primeira etapa ativa quando
 
 ## 10. Evolucoes futuras fora desta refatoracao
 
-- Tarefas, subtarefas, anexos e raias;
 - administracao de status;
 - granularidade maior de permissoes de atribuicao;
 - multiplos perfis por usuario;
 - snapshots historicos de nome/ordem.
+
+

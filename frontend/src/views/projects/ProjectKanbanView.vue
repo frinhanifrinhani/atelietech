@@ -1,15 +1,19 @@
 <script setup>
+import StageMoveControl from '@/components/StageMoveControl.vue'
+import vDialogFocus from '@/components/dialogFocus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import ProjectForm from '@/components/ProjectForm.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { listClients } from '@/services/clientService'
-import { listProjectKanban, moveProject } from '@/services/projectService'
+import { listProjectKanban, moveProject, updateProject } from '@/services/projectService'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const canFilterByClient = computed(() => auth.hasPermission('clients.view'))
 
 const stages = ref([])
 const clients = ref([])
@@ -21,6 +25,10 @@ const draggedProject = ref(null)
 const draggedFromStageId = ref(null)
 const movingProjectIds = ref(new Set())
 const pendingMove = ref(null)
+const selectedProject = ref(null)
+const savingProject = ref(false)
+const projectFormMessage = ref('')
+const projectFormErrors = ref({})
 const showJustificationModal = ref(false)
 const justification = ref('')
 const justificationError = ref('')
@@ -35,12 +43,20 @@ const filters = reactive({
 const hasStages = computed(() => stages.value.length > 0)
 const totalProjects = computed(() => stages.value.reduce((total, stage) => total + stage.projects.length, 0))
 const canMove = computed(() => auth.hasPermission('projects.move'))
+const projectFormClients = computed(() => {
+  const currentClient = selectedProject.value?.client
+  if (!currentClient || clients.value.some((client) => client.id === currentClient.id)) {
+    return clients.value
+  }
+
+  return [currentClient, ...clients.value]
+})
 
 async function loadClients() {
   loadingClients.value = true
 
   try {
-    const response = await listClients({ per_page: 50, sort: 'company_name', direction: 'asc' })
+    const response = await listClients({ per_page: 50, status: 'ATIVO', sort: 'company_name', direction: 'asc' })
     clients.value = response.data || []
   } catch {
     clients.value = []
@@ -56,7 +72,7 @@ async function loadKanban() {
   try {
     const response = await listProjectKanban({
       search: filters.search || undefined,
-      client_id: filters.clientId || undefined,
+      client_id: canFilterByClient.value ? filters.clientId || undefined : undefined,
       status: filters.status || undefined,
     })
     stages.value = (response.stages || []).map(normalizeStage)
@@ -78,6 +94,45 @@ function scheduleLoad() {
 
 function statusLabel(status) {
   return status?.name || status?.slug || 'Nao informado'
+}
+
+function openProjectDetail(project) {
+  selectedProject.value = project
+  projectFormMessage.value = ''
+  projectFormErrors.value = {}
+}
+
+function closeProjectModal() {
+  selectedProject.value = null
+  projectFormMessage.value = ''
+  projectFormErrors.value = {}
+}
+
+function replaceProjectInStages(updatedProject) {
+  stages.value = stages.value.map((stage) => ({
+    ...stage,
+    projects: stage.projects.map((project) => (project.id === updatedProject.id ? updatedProject : project)),
+  }))
+}
+
+async function saveSelectedProject(payload) {
+  if (!selectedProject.value) return
+
+  savingProject.value = true
+  projectFormMessage.value = ''
+  projectFormErrors.value = {}
+
+  try {
+    const updatedProject = await updateProject(selectedProject.value.id, payload)
+    replaceProjectInStages(updatedProject)
+    selectedProject.value = null
+    success.value = 'Projeto atualizado com sucesso.'
+  } catch (error) {
+    projectFormMessage.value = extractErrorMessage(error, 'Nao foi possivel atualizar o projeto.')
+    projectFormErrors.value = extractValidationErrors(error)
+  } finally {
+    savingProject.value = false
+  }
 }
 
 function isMoving(projectId) {
@@ -155,6 +210,10 @@ async function completeDrop(toStageId) {
   const fromStageId = draggedFromStageId.value
   clearDrag()
 
+  await moveFromBoard(project, fromStageId, toStageId)
+}
+
+async function moveFromBoard(project, fromStageId, toStageId) {
   if (!project || fromStageId === toStageId || !canDragProject(project)) return
 
   const snapshot = snapshotStages()
@@ -184,7 +243,7 @@ async function completeDrop(toStageId) {
 }
 
 async function confirmJustificationMove() {
-  if (!pendingMove.value) return
+  if (!pendingMove.value || isMoving(pendingMove.value.project.id)) return
 
   if (!justification.value.trim()) {
     justificationError.value = 'Informe uma justificativa para continuar.'
@@ -226,7 +285,7 @@ function closeJustificationModal() {
 watch(() => [filters.search, filters.clientId, filters.status], scheduleLoad)
 
 onMounted(() => {
-  loadClients()
+  if (canFilterByClient.value) loadClients()
   loadKanban()
 })
 
@@ -234,7 +293,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(debounceTimer)
 })
 
-defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, filters, stages, startDrag })
+defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, filters, openProjectDetail, saveSelectedProject, stages, startDrag })
 </script>
 
 <template>
@@ -246,7 +305,7 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
   </PageHeader>
 
   <ErrorAlert :message="message" />
-  <div v-if="success" class="alert alert-success">{{ success }}</div>
+  <div v-if="success" class="alert alert-success" role="status">{{ success }}</div>
 
   <section class="panel module-toolbar mb-3">
     <form class="kanban-filter-bar" @submit.prevent="loadKanban">
@@ -254,7 +313,7 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
         <label for="kanban_search" class="form-label">Busca</label>
         <input id="kanban_search" v-model.trim="filters.search" type="search" class="form-control" placeholder="Buscar projetos..." />
       </div>
-      <div class="filter-field">
+      <div v-if="canFilterByClient" class="filter-field">
         <label for="kanban_client" class="form-label">Cliente</label>
         <select id="kanban_client" v-model="filters.clientId" class="form-select" :disabled="loadingClients">
           <option value="">Todos</option>
@@ -317,12 +376,13 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
             @dragstart="startDrag(project, stage.id)"
             @dragend="clearDrag"
           >
-            <RouterLink class="kanban-card-link" :to="`/projects/${project.id}`">
+            <button type="button" class="kanban-card-link kanban-card-button" @click="openProjectDetail(project)">
               <span class="kanban-card-title">{{ project.name }}</span>
               <span class="kanban-card-client">{{ project.client?.company_name || 'Cliente nao informado' }}</span>
               <span class="kanban-card-meta">Iteracao {{ project.iteration_number || 1 }}</span>
               <StatusBadge :active="project.status?.slug === 'ATIVO'" :label="statusLabel(project.status)" />
-            </RouterLink>
+            </button>
+            <StageMoveControl v-if="canDragProject(project) || isMoving(project.id)" :stages="stages" :current-stage-id="stage.id" :item-name="project.name" :busy="isMoving(project.id)" @move="moveFromBoard(project, stage.id, $event)" />
             <span v-if="isMoving(project.id)" class="kanban-card-loading">Movendo...</span>
           </article>
         </div>
@@ -330,23 +390,54 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
     </div>
   </section>
 
-  <div v-if="showJustificationModal" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+  <Teleport to="body">
+    <div v-if="selectedProject" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" :aria-label="selectedProject.name" v-dialog-focus="closeProjectModal">
+      <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <div class="text-muted-strong small mb-1">Projeto</div>
+              <h2 class="modal-title fs-5">{{ selectedProject.name }}</h2>
+            </div>
+            <button type="button" class="btn-close" aria-label="Fechar" @click="closeProjectModal"></button>
+          </div>
+          <div class="modal-body">
+            <ProjectForm
+              mode="edit"
+              :clients="projectFormClients"
+              :initial-value="selectedProject"
+              :loading="savingProject"
+              :errors="projectFormErrors"
+              :message="projectFormMessage"
+              :cancel-to="null"
+              :show-header="false"
+              @submit="saveSelectedProject"
+              @cancel="closeProjectModal"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="selectedProject" class="modal-backdrop fade show"></div>
+  </Teleport>
+
+  <div v-if="showJustificationModal" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-label="Justificar movimentação do projeto" v-dialog-focus="() => { if (!isMoving(pendingMove?.project.id)) closeJustificationModal() }">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <form @submit.prevent="confirmJustificationMove">
           <div class="modal-header">
             <h2 class="modal-title fs-5">Mover projeto</h2>
-            <button type="button" class="btn-close" aria-label="Fechar" @click="closeJustificationModal"></button>
+            <button type="button" class="btn-close" aria-label="Fechar" :disabled="isMoving(pendingMove?.project.id)" @click="closeJustificationModal"></button>
           </div>
           <div class="modal-body">
             <p class="text-muted-strong">Existem tarefas pendentes nesta etapa. Para continuar, informe uma justificativa.</p>
             <label for="kanban_justification" class="form-label">Justificativa</label>
-            <textarea id="kanban_justification" v-model.trim="justification" class="form-control" rows="4" required></textarea>
-            <div v-if="justificationError" class="text-danger small mt-2">{{ justificationError }}</div>
+            <textarea id="kanban_justification" v-model.trim="justification" class="form-control" rows="4" required :disabled="isMoving(pendingMove?.project.id)" :aria-invalid="Boolean(justificationError)" :aria-describedby="justificationError ? 'kanban_justification_error' : undefined"></textarea>
+            <div v-if="justificationError" id="kanban_justification_error" role="alert" class="text-danger small mt-2">{{ justificationError }}</div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" @click="closeJustificationModal">Cancelar</button>
-            <button type="submit" class="btn btn-accent">Confirmar movimentacao</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="isMoving(pendingMove?.project.id)" @click="closeJustificationModal">Cancelar</button>
+            <button type="submit" class="btn btn-accent" :disabled="isMoving(pendingMove?.project.id)">Confirmar movimentação</button>
           </div>
         </form>
       </div>
@@ -354,3 +445,5 @@ defineExpose({ completeDrop, confirmJustificationMove, closeJustificationModal, 
   </div>
   <div v-if="showJustificationModal" class="modal-backdrop fade show"></div>
 </template>
+
+
