@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Requests\ChangePasswordRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\FirstAccessRequest;
+use App\Http\Requests\LoginRequest;
+use App\Http\Resources\UserResource;
+use App\Services\AuthenticationService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class AuthController extends Controller
+{
+    public function __construct(private readonly AuthenticationService $authentication)
+    {
+    }
+
+    public function login(LoginRequest $request): JsonResponse
+    {
+        $result = $this->authentication->login(
+            $request->string('email')->toString(),
+            $request->string('password')->toString(),
+        );
+
+        return response()->json([
+            'user' => (new UserResource($result['user']))->resolve($request),
+            'token' => $result['token'],
+            'permissions' => $result['permissions'],
+        ]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $this->authentication->logout($request->user());
+
+        return response()->json(null, 204);
+    }
+
+    public function me(Request $request): UserResource
+    {
+        return new UserResource($request->user()->load('role.permissions'));
+    }
+
+    public function changePassword(ChangePasswordRequest $request): JsonResponse
+    {
+        $result = $this->authentication->changePassword(
+            $request->user(),
+            $request->string('password')->toString(),
+        );
+
+        return response()->json([
+            'message' => 'Senha alterada com sucesso.',
+            'user' => (new UserResource($result['user']))->resolve($request),
+            'token' => $result['token'],
+            'permissions' => $result['permissions'],
+        ]);
+    }
+
+    public function firstAccess(FirstAccessRequest $request): JsonResponse
+    {
+        $result = $this->authentication->completeFirstAccess(
+            $request->string('email')->toString(),
+            $request->string('token')->toString(),
+            $request->string('password')->toString(),
+        );
+
+        return response()->json([
+            'message' => 'Senha definida com sucesso.',
+            'user' => (new UserResource($result['user']))->resolve($request),
+            'token' => $result['token'],
+            'permissions' => $result['permissions'],
+        ]);
+    }
+}

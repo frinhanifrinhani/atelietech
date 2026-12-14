@@ -1,0 +1,233 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Role;
+use App\Models\User;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Tests\TestCase;
+
+class AuthTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolePermissionSeeder::class);
+    }
+
+    public function test_active_user_can_login_and_read_own_profile(): void
+    {
+        $user = $this->createUser('administrador-geral');
+
+        $login = $this->postJson('/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $login
+            ->assertOk()
+            ->assertJsonPath('user.email', $user->email)
+            ->assertJsonPath('user.must_change_password', false)
+            ->assertJsonStructure(['token', 'permissions']);
+
+        $token = $login->json('token');
+
+        $this
+            ->withToken($token)
+            ->getJson('/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.email', $user->email)
+            ->assertJsonPath('data.must_change_password', false);
+    }
+
+    public function test_inactive_user_cannot_login(): void
+    {
+        $user = $this->createUser('administrador-geral', ['is_active' => false]);
+
+        $this
+            ->postJson('/v1/auth/login', [
+                'email' => $user->email,
+                'password' => 'password',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+    }
+
+    public function test_logout_revokes_current_token(): void
+    {
+        $user = $this->createUser('administrador-geral');
+        $token = $user->createToken('api-token')->plainTextToken;
+
+        $this
+            ->withToken($token)
+            ->postJson('/v1/auth/logout')
+            ->assertNoContent();
+
+        $this->app['auth']->forgetGuards();
+
+        $this
+            ->withToken($token)
+            ->getJson('/v1/auth/me')
+            ->assertUnauthorized();
+    }
+
+    public function test_inactivated_authenticated_user_is_rejected_on_next_request(): void
+    {
+        $user = $this->createUser('administrador-geral');
+        $token = $user->createToken('api-token')->plainTextToken;
+
+        $user->update(['is_active' => false]);
+
+        $this->app['auth']->forgetGuards();
+
+        $this
+            ->withToken($token)
+            ->getJson('/v1/auth/me')
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Usuario inativo.');
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $user->id,
+        ]);
+    }
+
+    public function test_user_with_temporary_password_must_change_password_before_using_protected_routes(): void
+    {
+        $user = $this->createUser('administrador-geral', [
+            'password' => Hash::make('TempPassword123!'),
+            'must_change_password' => true,
+        ]);
+
+        $login = $this
+            ->postJson('/v1/auth/login', [
+                'email' => $user->email,
+                'password' => 'TempPassword123!',
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.must_change_password', true);
+
+        $oldToken = $login->json('token');
+
+        $this
+            ->withToken($oldToken)
+            ->getJson('/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.must_change_password', true);
+
+        $this
+            ->withToken($oldToken)
+            ->getJson('/v1/users')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Alteracao de senha obrigatoria.');
+
+        $change = $this
+            ->withToken($oldToken)
+            ->putJson('/v1/auth/change-password', [
+                'password' => 'NovaSenha123!',
+                'password_confirmation' => 'NovaSenha123!',
+            ])
+            ->assertOk()
+            ->assertJsonPath('message', 'Senha alterada com sucesso.')
+            ->assertJsonPath('user.must_change_password', false)
+            ->assertJsonStructure(['token', 'permissions']);
+
+        $newToken = $change->json('token');
+
+        $this->app['auth']->forgetGuards();
+
+        $this
+            ->withToken($oldToken)
+            ->getJson('/v1/auth/me')
+            ->assertUnauthorized();
+
+        $this->app['auth']->forgetGuards();
+
+        $this
+            ->withToken($newToken)
+            ->getJson('/v1/users')
+            ->assertOk();
+
+        $this
+            ->postJson('/v1/auth/login', [
+                'email' => $user->email,
+                'password' => 'TempPassword123!',
+            ])
+            ->assertUnprocessable();
+
+        $this
+            ->postJson('/v1/auth/login', [
+                'email' => $user->email,
+                'password' => 'NovaSenha123!',
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.must_change_password', false);
+    }
+
+    public function test_user_can_define_password_with_first_access_token_once(): void
+    {
+        $user = $this->createUser('desenvolvedor', [
+            'password' => Hash::make('SenhaTemporaria123!'),
+            'must_change_password' => true,
+        ]);
+        $token = Password::broker()->createToken($user);
+
+        $response = $this
+            ->postJson('/v1/auth/first-access', [
+                'email' => $user->email,
+                'token' => $token,
+                'password' => 'SenhaDefinida123!',
+                'password_confirmation' => 'SenhaDefinida123!',
+            ])
+            ->assertOk()
+            ->assertJsonPath('message', 'Senha definida com sucesso.')
+            ->assertJsonPath('user.must_change_password', false)
+            ->assertJsonStructure(['token', 'permissions']);
+
+        $this->assertDatabaseMissing('password_reset_tokens', [
+            'email' => $user->email,
+        ]);
+
+        $this
+            ->postJson('/v1/auth/first-access', [
+                'email' => $user->email,
+                'token' => $token,
+                'password' => 'OutraSenha123!',
+                'password_confirmation' => 'OutraSenha123!',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('token');
+
+        $this
+            ->withToken($response->json('token'))
+            ->getJson('/v1/users')
+            ->assertForbidden();
+
+        $this
+            ->postJson('/v1/auth/login', [
+                'email' => $user->email,
+                'password' => 'SenhaDefinida123!',
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.must_change_password', false);
+    }
+
+    private function createUser(string $roleSlug, array $attributes = []): User
+    {
+        $role = Role::query()->where('slug', $roleSlug)->firstOrFail();
+
+        return User::query()->create(array_merge([
+            'role_id' => $role->id,
+            'name' => 'Usuario Teste',
+            'email' => fake()->unique()->safeEmail(),
+            'password' => Hash::make('password'),
+            'is_active' => true,
+            'must_change_password' => false,
+        ], $attributes));
+    }
+}
