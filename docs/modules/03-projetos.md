@@ -122,18 +122,18 @@ Relacionamentos:
 Rotas sob `v1`:
 
 ```http
-GET    /v1/projects
-POST   /v1/projects
-GET    /v1/projects/{project}
-PUT    /v1/projects/{project}
-PATCH  /v1/projects/{project}
-PATCH  /v1/projects/{project}/status
-GET    /v1/projects/{project}/movements
-POST   /v1/projects/{project}/move
-POST   /v1/projects/{project}/start-iteration
-POST   /v1/projects/{project}/complete
-POST   /v1/projects/{project}/cancel
-DELETE /v1/projects/{project}
+GET    /api/v1/projects
+POST   /api/v1/projects
+GET    /api/v1/projects/{project}
+PUT    /api/v1/projects/{project}
+PATCH  /api/v1/projects/{project}
+PATCH  /api/v1/projects/{project}/status
+GET    /api/v1/projects/{project}/movements
+POST   /api/v1/projects/{project}/move
+POST   /api/v1/projects/{project}/start-iteration
+POST   /api/v1/projects/{project}/complete
+POST   /api/v1/projects/{project}/cancel
+DELETE /api/v1/projects/{project}
 ```
 
 Permissoes:

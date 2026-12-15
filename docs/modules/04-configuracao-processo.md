@@ -156,13 +156,13 @@ A regra de bloqueio de inativacao consulta Projetos ativos com `current_process_
 Rotas implementadas sob o prefixo real da aplicacao, `v1`:
 
 ```http
-GET    /v1/process-stages
-POST   /v1/process-stages
-GET    /v1/process-stages/{processStage}
-PUT    /v1/process-stages/{processStage}
-PATCH  /v1/process-stages/{processStage}
-PUT    /v1/process-stages/reorder
-PATCH  /v1/process-stages/{processStage}/status
+GET    /api/v1/process-stages
+POST   /api/v1/process-stages
+GET    /api/v1/process-stages/{processStage}
+PUT    /api/v1/process-stages/{processStage}
+PATCH  /api/v1/process-stages/{processStage}
+PUT    /api/v1/process-stages/reorder
+PATCH  /api/v1/process-stages/{processStage}/status
 ```
 
 Permissoes:
@@ -177,7 +177,7 @@ Nao ha verificacao por nome de perfil.
 
 ## Listagem
 
-`GET /v1/process-stages` retorna colecao ordenada por:
+`GET /api/v1/process-stages` retorna colecao ordenada por:
 
 ```text
 sort_order, id
@@ -233,7 +233,7 @@ Auditoria:
 Endpoint:
 
 ```http
-PUT /v1/process-stages/reorder
+PUT /api/v1/process-stages/reorder
 ```
 
 Payload:
@@ -263,7 +263,7 @@ Auditoria:
 Endpoint:
 
 ```http
-PATCH /v1/process-stages/{processStage}/status
+PATCH /api/v1/process-stages/{processStage}/status
 ```
 
 Payload:

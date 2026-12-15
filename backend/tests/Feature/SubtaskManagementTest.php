@@ -60,7 +60,7 @@ class SubtaskManagementTest extends TestCase
         $collaborator = $this->createUser('desenvolvedor', ['email' => 'colaborador-sub@example.com']);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/subtasks", [
+            ->postJson("/api/v1/tasks/{$task->id}/subtasks", [
                 'title' => 'Criar migration',
                 'description' => 'Tabela de subtarefas.',
                 'responsible_user_id' => $responsible->id,
@@ -88,7 +88,7 @@ class SubtaskManagementTest extends TestCase
         $inactive = $this->createUser('desenvolvedor', ['is_active' => false]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/subtasks", [
+            ->postJson("/api/v1/tasks/{$task->id}/subtasks", [
                 'title' => 'Payload protegido',
                 'task_id' => 999,
                 'status_id' => $this->subtaskStatus(Status::SUBTASK_COMPLETED)->id,
@@ -98,17 +98,17 @@ class SubtaskManagementTest extends TestCase
             ->assertJsonValidationErrors(['task_id', 'status_id', 'completed_at']);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks/999999/subtasks', ['title' => 'Sem tarefa'])
+            ->postJson('/api/v1/tasks/999999/subtasks', ['title' => 'Sem tarefa'])
             ->assertNotFound();
 
         $task->delete();
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/subtasks", ['title' => 'Tarefa removida'])
+            ->postJson("/api/v1/tasks/{$task->id}/subtasks", ['title' => 'Tarefa removida'])
             ->assertNotFound();
 
         $activeTask = $this->createTask($this->createProject(), ['task_code' => 'TASK-999998']);
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$activeTask->id}/subtasks", ['title' => 'Usuario inativo', 'responsible_user_id' => $inactive->id])
+            ->postJson("/api/v1/tasks/{$activeTask->id}/subtasks", ['title' => 'Usuario inativo', 'responsible_user_id' => $inactive->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('responsible_user_id');
     }
@@ -120,7 +120,7 @@ class SubtaskManagementTest extends TestCase
         $subtask = $this->createSubtask($task);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/subtasks/{$subtask->id}", [
+            ->patchJson("/api/v1/subtasks/{$subtask->id}", [
                 'title' => 'Criar model',
                 'description' => 'Descricao atualizada.',
                 'status_id' => $this->subtaskStatus(Status::SUBTASK_COMPLETED)->id,
@@ -129,34 +129,34 @@ class SubtaskManagementTest extends TestCase
             ->assertJsonValidationErrors('status_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/subtasks/{$subtask->id}", ['title' => 'Criar model', 'description' => 'Descricao atualizada.'])
+            ->patchJson("/api/v1/subtasks/{$subtask->id}", ['title' => 'Criar model', 'description' => 'Descricao atualizada.'])
             ->assertOk()
             ->assertJsonPath('data.title', 'Criar model');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/complete")
+            ->postJson("/api/v1/subtasks/{$subtask->id}/complete")
             ->assertOk()
             ->assertJsonPath('data.status.slug', Status::SUBTASK_COMPLETED);
         $this->assertNotNull($subtask->refresh()->completed_at);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/complete")
+            ->postJson("/api/v1/subtasks/{$subtask->id}/complete")
             ->assertUnprocessable()
             ->assertJsonValidationErrors('status');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/reopen")
+            ->postJson("/api/v1/subtasks/{$subtask->id}/reopen")
             ->assertOk()
             ->assertJsonPath('data.status.slug', Status::SUBTASK_PENDING)
             ->assertJsonPath('data.completed_at', null);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/reopen")
+            ->postJson("/api/v1/subtasks/{$subtask->id}/reopen")
             ->assertUnprocessable()
             ->assertJsonValidationErrors('status');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/cancel")
+            ->postJson("/api/v1/subtasks/{$subtask->id}/cancel")
             ->assertOk()
             ->assertJsonPath('data.status.slug', Status::SUBTASK_CANCELED);
 
@@ -165,17 +165,17 @@ class SubtaskManagementTest extends TestCase
         $this->assertSame($this->taskStatus(Status::TASK_OPEN)->id, $task->status_id);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/tasks/{$task->id}/subtasks?status=CANCELADA")
+            ->getJson("/api/v1/tasks/{$task->id}/subtasks?status=CANCELADA")
             ->assertOk()
             ->assertJsonCount(1, 'data');
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/subtasks/{$subtask->id}")
+            ->deleteJson("/api/v1/subtasks/{$subtask->id}")
             ->assertNoContent();
 
         $this->assertSoftDeleted('subtasks', ['id' => $subtask->id]);
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/tasks/{$task->id}/subtasks")
+            ->getJson("/api/v1/tasks/{$task->id}/subtasks")
             ->assertOk()
             ->assertJsonCount(0, 'data');
 
@@ -193,44 +193,44 @@ class SubtaskManagementTest extends TestCase
         $inactive = $this->createUser('desenvolvedor', ['email' => 'sub-inactive@example.com', 'is_active' => false]);
 
         $this->actingAs($admin, 'sanctum')
-            ->putJson("/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $user->id])
+            ->putJson("/api/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $user->id])
             ->assertOk()
             ->assertJsonPath('data.responsible.id', $user->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $user->id])
+            ->postJson("/api/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $user->id])
             ->assertOk()
             ->assertJsonPath('data.responsible', null)
             ->assertJsonPath('data.collaborators.0.id', $user->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $user->id])
+            ->postJson("/api/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $user->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('user_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->putJson("/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $user->id])
+            ->putJson("/api/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $user->id])
             ->assertOk()
             ->assertJsonPath('data.responsible.id', $user->id)
             ->assertJsonCount(0, 'data.collaborators');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $inactive->id])
+            ->postJson("/api/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $inactive->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('user_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $other->id])
+            ->postJson("/api/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $other->id])
             ->assertOk()
             ->assertJsonPath('data.collaborators.0.id', $other->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/subtasks/{$subtask->id}/collaborators/{$other->id}")
+            ->deleteJson("/api/v1/subtasks/{$subtask->id}/collaborators/{$other->id}")
             ->assertOk()
             ->assertJsonCount(0, 'data.collaborators');
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/subtasks/{$subtask->id}/responsible")
+            ->deleteJson("/api/v1/subtasks/{$subtask->id}/responsible")
             ->assertOk()
             ->assertJsonPath('data.responsible', null);
 
@@ -245,13 +245,13 @@ class SubtaskManagementTest extends TestCase
         $subtask = $this->createSubtask($task);
         $user = $this->createUser('desenvolvedor');
 
-        $this->getJson("/v1/tasks/{$task->id}/subtasks")->assertUnauthorized();
-        $this->actingAs($this->createUserWithPermission('subtasks.view'), 'sanctum')->getJson("/v1/tasks/{$task->id}/subtasks")->assertOk();
-        $this->actingAs($this->createUserWithPermission('subtasks.create'), 'sanctum')->postJson("/v1/tasks/{$task->id}/subtasks", ['title' => 'Nova'])->assertCreated();
-        $this->actingAs($this->createUserWithPermission('subtasks.update'), 'sanctum')->patchJson("/v1/subtasks/{$subtask->id}", ['title' => 'Atualizada'])->assertOk();
-        $this->actingAs($this->createUserWithPermission('subtasks.update'), 'sanctum')->postJson("/v1/subtasks/{$subtask->id}/complete")->assertOk();
-        $this->actingAs($this->createUserWithPermission('subtasks.assign'), 'sanctum')->putJson("/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $user->id])->assertOk();
-        $this->actingAs($this->createUserWithPermission('subtasks.delete'), 'sanctum')->deleteJson("/v1/subtasks/{$subtask->id}")->assertNoContent();
+        $this->getJson("/api/v1/tasks/{$task->id}/subtasks")->assertUnauthorized();
+        $this->actingAs($this->createUserWithPermission('subtasks.view'), 'sanctum')->getJson("/api/v1/tasks/{$task->id}/subtasks")->assertOk();
+        $this->actingAs($this->createUserWithPermission('subtasks.create'), 'sanctum')->postJson("/api/v1/tasks/{$task->id}/subtasks", ['title' => 'Nova'])->assertCreated();
+        $this->actingAs($this->createUserWithPermission('subtasks.update'), 'sanctum')->patchJson("/api/v1/subtasks/{$subtask->id}", ['title' => 'Atualizada'])->assertOk();
+        $this->actingAs($this->createUserWithPermission('subtasks.update'), 'sanctum')->postJson("/api/v1/subtasks/{$subtask->id}/complete")->assertOk();
+        $this->actingAs($this->createUserWithPermission('subtasks.assign'), 'sanctum')->putJson("/api/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $user->id])->assertOk();
+        $this->actingAs($this->createUserWithPermission('subtasks.delete'), 'sanctum')->deleteJson("/api/v1/subtasks/{$subtask->id}")->assertNoContent();
     }
 
     private function createSubtask(Task $task, array $attributes = []): Subtask

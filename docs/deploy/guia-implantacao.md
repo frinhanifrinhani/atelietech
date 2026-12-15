@@ -12,11 +12,11 @@ Use PHP 8.3 ou compatível com o lockfile, Composer 2, PostgreSQL e Node.js comp
 6. Para um ambiente novo, configure `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL` e `INITIAL_ADMIN_PASSWORD` com um segredo forte, rode `php artisan db:seed --force` e remova os valores de bootstrap do ambiente depois de validar o acesso. Faça essa etapa antes de `config:cache`. O seeder inicializa papéis, status e fluxos. A repetição do seeder de administrador com o mesmo e-mail pode atualizar a conta e sua senha.
 7. Configure SMTP com as variáveis `MAIL_*`, confirme o remetente e valide o recebimento dos links de primeiro acesso e recuperação. Configure `CACHE_STORE` com um backend compartilhado entre instâncias para manter os limites de requisições.
 8. Mantenha `ATTACHMENTS_DISK=local` em volume privado e persistente, ou use um disco privado já configurado. Garanta acesso de escrita em `storage` e `bootstrap/cache`. Configure limites de corpo HTTP e PHP para comportar os uploads permitidos. Sirva apenas `backend/public` via HTTPS.
-9. Rode `php artisan config:cache` após configurar o ambiente. Envie logs para o canal operacional configurado em `LOG_CHANNEL` com retenção e acesso restrito. Verifique `GET /up`, `GET /v1` e um endpoint protegido com um perfil de homologação. O endpoint `/up` verifica o boot da aplicação. Use a verificação funcional autenticada para confirmar acesso ao banco.
+9. Rode `php artisan config:cache` após configurar o ambiente. Envie logs para o canal operacional configurado em `LOG_CHANNEL` com retenção e acesso restrito. Verifique `GET /up`, `GET /api/v1` e um endpoint protegido com um perfil de homologação. O endpoint `/up` verifica o boot da aplicação. Use a verificação funcional autenticada para confirmar acesso ao banco.
 
 ## Frontend
 
-1. Em `frontend`, configure `VITE_API_BASE_URL=https://api.exemplo.invalid/v1`.
+1. Em `frontend`, configure `VITE_API_BASE_URL=https://api.exemplo.invalid/api/v1`.
 2. Rode `npm ci`, `npm test` e `npm run build`. Variáveis `VITE_*` são públicas no bundle.
 3. Sirva `frontend/dist` via HTTPS. Configure fallback para `index.html` nas rotas do Vue Router. Valide CORS e chamadas autenticadas a partir da origem publicada.
 

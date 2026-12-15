@@ -58,11 +58,11 @@ O backend disponibiliza API REST para comunicacao com o frontend. As rotas segue
 Exemplos conceituais:
 
 ```text
-/v1/clients
-/v1/projects
-/v1/projects/{project}/move
-/v1/projects/{project}/start-iteration
-/v1/tasks/{task_code}
+/api/v1/clients
+/api/v1/projects
+/api/v1/projects/{project}/move
+/api/v1/projects/{project}/start-iteration
+/api/v1/tasks/{task_code}
 ```
 
 ## 2.3 Autenticacao
@@ -399,7 +399,7 @@ O projeto pode ser movimentado livremente entre etapas ativas, incluindo saltos 
 Rota conceitual real:
 
 ```http
-POST /v1/projects/{project}/move
+POST /api/v1/projects/{project}/move
 ```
 
 Payload:

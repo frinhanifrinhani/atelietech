@@ -31,41 +31,41 @@ As tabelas padrao de infraestrutura do Laravel, como cache, jobs e sessoes, pode
 
 ### Autenticacao
 
-- `POST /v1/auth/login`
-- `POST /v1/auth/first-access`
-- `POST /v1/auth/first-access/resend`
-- `POST /v1/auth/forgot-password`
-- `POST /v1/auth/reset-password`
-- `POST /v1/auth/logout`
-- `GET /v1/auth/me`
-- `PUT /v1/auth/change-password`
-- `POST /v1/auth/profile/avatar`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/first-access`
+- `POST /api/v1/auth/first-access/resend`
+- `POST /api/v1/auth/forgot-password`
+- `POST /api/v1/auth/reset-password`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/me`
+- `PUT /api/v1/auth/change-password`
+- `POST /api/v1/auth/profile/avatar`
 
 Usuarios inativos nao podem fazer login. Caso um usuario autenticado seja inativado, as proximas requisicoes autenticadas sao rejeitadas com HTTP 401 e o token atual e revogado.
 
-O endpoint publico `POST /v1/auth/first-access` recebe `email`, `token`, `password` e `password_confirmation`. Ele valida o token gerado no cadastro, define a senha do usuario, remove o token de primeiro acesso, marca `must_change_password = false`, revoga tokens anteriores e retorna novo token Sanctum.
+O endpoint publico `POST /api/v1/auth/first-access` recebe `email`, `token`, `password` e `password_confirmation`. Ele valida o token gerado no cadastro, define a senha do usuario, remove o token de primeiro acesso, marca `must_change_password = false`, revoga tokens anteriores e retorna novo token Sanctum.
 
-Usuarios com `must_change_password = true` por fluxo autenticado podem fazer login, consultar `/v1/auth/me`, alterar senha em `/v1/auth/change-password` e fazer logout. Demais rotas protegidas retornam HTTP 403 ate a troca da senha.
+Usuarios com `must_change_password = true` por fluxo autenticado podem fazer login, consultar `/api/v1/auth/me`, alterar senha em `/api/v1/auth/change-password` e fazer logout. Demais rotas protegidas retornam HTTP 403 ate a troca da senha.
 
 ### Reenvio, recuperação e perfil
 
-- `POST /v1/auth/first-access/resend` recebe `email` e envia novo link para uma conta ativa com primeiro acesso pendente. O novo token substitui o anterior.
-- `POST /v1/auth/forgot-password` recebe `email` e envia o link `/reset-password` para contas ativas que concluíram o primeiro acesso. Ambos os pedidos de envio retornam confirmação genérica e têm limites por IP e por conta.
-- `POST /v1/auth/reset-password` recebe `email`, `token`, `password` e `password_confirmation`. O token de recuperação expira em 60 minutos e é consumido uma única vez. A redefinição revoga as sessões anteriores e exige novo login.
-- `PUT /v1/auth/change-password` exige `current_password` na troca voluntária. O fluxo de troca obrigatória mantém a validação existente. A API revoga tokens anteriores e devolve um novo token para a sessão atual.
-- `POST /v1/auth/profile/avatar` recebe `avatar` em `multipart/form-data`. O endpoint exige sessão ativa e primeiro acesso concluído e altera apenas a foto da própria conta. A API aceita JPG, PNG e WebP de até 1 MB e 4096 × 4096 pixels. `GET /v1/auth/me` retorna a foto da própria conta no campo `avatar`.
+- `POST /api/v1/auth/first-access/resend` recebe `email` e envia novo link para uma conta ativa com primeiro acesso pendente. O novo token substitui o anterior.
+- `POST /api/v1/auth/forgot-password` recebe `email` e envia o link `/reset-password` para contas ativas que concluíram o primeiro acesso. Ambos os pedidos de envio retornam confirmação genérica e têm limites por IP e por conta.
+- `POST /api/v1/auth/reset-password` recebe `email`, `token`, `password` e `password_confirmation`. O token de recuperação expira em 60 minutos e é consumido uma única vez. A redefinição revoga as sessões anteriores e exige novo login.
+- `PUT /api/v1/auth/change-password` exige `current_password` na troca voluntária. O fluxo de troca obrigatória mantém a validação existente. A API revoga tokens anteriores e devolve um novo token para a sessão atual.
+- `POST /api/v1/auth/profile/avatar` recebe `avatar` em `multipart/form-data`. O endpoint exige sessão ativa e primeiro acesso concluído e altera apenas a foto da própria conta. A API aceita JPG, PNG e WebP de até 1 MB e 4096 × 4096 pixels. `GET /api/v1/auth/me` retorna a foto da própria conta no campo `avatar`.
 
 ### Usuarios
 
-- `GET /v1/roles` requer uma das permissoes: `users.view`, `users.create` ou `users.update`
-- `GET /v1/users` requer `users.view`
-- `GET /v1/users/{user}` requer `users.view`
-- `POST /v1/users` requer `users.create`
-- `PUT /v1/users/{user}` requer `users.update`
-- `PATCH /v1/users/{user}` requer `users.update`
-- `PATCH /v1/users/{user}/status` requer `users.activate`
+- `GET /api/v1/roles` requer uma das permissoes: `users.view`, `users.create` ou `users.update`
+- `GET /api/v1/users` requer `users.view`
+- `GET /api/v1/users/{user}` requer `users.view`
+- `POST /api/v1/users` requer `users.create`
+- `PUT /api/v1/users/{user}` requer `users.update`
+- `PATCH /api/v1/users/{user}` requer `users.update`
+- `PATCH /api/v1/users/{user}/status` requer `users.activate`
 
-`GET /v1/users` retorna colecao paginada e aceita parametros opcionais de listagem:
+`GET /api/v1/users` retorna colecao paginada e aceita parametros opcionais de listagem:
 
 ```text
 search
@@ -85,11 +85,11 @@ Regras dos parametros:
 - `per_page`: aceita apenas `5`, `10`, `25` ou `50`; o padrao e `10`.
 - `page`: pagina atual da colecao paginada.
 
-Decisao registrada: o endpoint de ativacao/inativacao foi definido como `PATCH /v1/users/{user}/status`, recebendo `is_active: boolean`. Esta escolha preserva a regra da especificacao de tratar ativacao/inativacao como permissao propria (`users.activate`) e evita misturar essa acao ao update cadastral comum.
+Decisao registrada: o endpoint de ativacao/inativacao foi definido como `PATCH /api/v1/users/{user}/status`, recebendo `is_active: boolean`. Esta escolha preserva a regra da especificacao de tratar ativacao/inativacao como permissao propria (`users.activate`) e evita misturar essa acao ao update cadastral comum.
 
-Decisao registrada: o endpoint `GET /v1/roles` lista apenas perfis ativos para preencher seletores de cadastro/edicao de usuarios. Ele nao altera a matriz de permissoes e nao autoriza por nome de perfil.
+Decisao registrada: o endpoint `GET /api/v1/roles` lista apenas perfis ativos para preencher seletores de cadastro/edicao de usuarios. Ele nao altera a matriz de permissoes e nao autoriza por nome de perfil.
 
-Decisao registrada: `POST /v1/users` recebe apenas `name`, `email` e `role_id`. O backend gera senha inicial interna segura, salva somente o hash, marca `must_change_password = true`, cria token unico em `password_reset_tokens` e envia por e-mail um link `/first-access?email=...&token=...`. A resposta nao retorna senha nem token.
+Decisao registrada: `POST /api/v1/users` recebe apenas `name`, `email` e `role_id`. O backend gera senha inicial interna segura, salva somente o hash, marca `must_change_password = true`, cria token unico em `password_reset_tokens` e envia por e-mail um link `/first-access?email=...&token=...`. A resposta nao retorna senha nem token.
 
 Se o envio do e-mail falhar, a API retorna erro claro sem expor senha inicial, token ou link. A falha tecnica pode ser reportada nos logs sem registrar dados sensiveis.
 

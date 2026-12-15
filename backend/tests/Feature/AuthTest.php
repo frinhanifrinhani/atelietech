@@ -30,7 +30,7 @@ class AuthTest extends TestCase
     {
         $user = $this->createUser('administrador-geral');
 
-        $login = $this->postJson('/v1/auth/login', [
+        $login = $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',
         ]);
@@ -45,7 +45,7 @@ class AuthTest extends TestCase
 
         $this
             ->withToken($token)
-            ->getJson('/v1/auth/me')
+            ->getJson('/api/v1/auth/me')
             ->assertOk()
             ->assertJsonPath('data.email', $user->email)
             ->assertJsonPath('data.must_change_password', false);
@@ -54,13 +54,13 @@ class AuthTest extends TestCase
     public function test_authentication_routes_limit_attempts_independently(): void
     {
         for ($attempt = 0; $attempt < 10; $attempt++) {
-            $this->postJson('/v1/auth/login')->assertUnprocessable();
-            $this->postJson('/v1/auth/first-access')->assertUnprocessable();
+            $this->postJson('/api/v1/auth/login')->assertUnprocessable();
+            $this->postJson('/api/v1/auth/first-access')->assertUnprocessable();
         }
 
-        $this->postJson('/v1/auth/login')->assertTooManyRequests();
-        $this->postJson('/v1/auth/first-access')->assertTooManyRequests();
-        $this->postJson('/v1/auth/reset-password')->assertUnprocessable();
+        $this->postJson('/api/v1/auth/login')->assertTooManyRequests();
+        $this->postJson('/api/v1/auth/first-access')->assertTooManyRequests();
+        $this->postJson('/api/v1/auth/reset-password')->assertUnprocessable();
     }
 
     public function test_inactive_user_cannot_login(): void
@@ -68,7 +68,7 @@ class AuthTest extends TestCase
         $user = $this->createUser('administrador-geral', ['is_active' => false]);
 
         $this
-            ->postJson('/v1/auth/login', [
+            ->postJson('/api/v1/auth/login', [
                 'email' => $user->email,
                 'password' => 'password',
             ])
@@ -83,14 +83,14 @@ class AuthTest extends TestCase
 
         $this
             ->withToken($token)
-            ->postJson('/v1/auth/logout')
+            ->postJson('/api/v1/auth/logout')
             ->assertNoContent();
 
         $this->app['auth']->forgetGuards();
 
         $this
             ->withToken($token)
-            ->getJson('/v1/auth/me')
+            ->getJson('/api/v1/auth/me')
             ->assertUnauthorized();
     }
 
@@ -105,7 +105,7 @@ class AuthTest extends TestCase
 
         $this
             ->withToken($token)
-            ->getJson('/v1/auth/me')
+            ->getJson('/api/v1/auth/me')
             ->assertUnauthorized()
             ->assertJsonPath('message', 'Usuario inativo.');
 
@@ -122,7 +122,7 @@ class AuthTest extends TestCase
         ]);
 
         $login = $this
-            ->postJson('/v1/auth/login', [
+            ->postJson('/api/v1/auth/login', [
                 'email' => $user->email,
                 'password' => 'TempPassword123!',
             ])
@@ -133,19 +133,19 @@ class AuthTest extends TestCase
 
         $this
             ->withToken($oldToken)
-            ->getJson('/v1/auth/me')
+            ->getJson('/api/v1/auth/me')
             ->assertOk()
             ->assertJsonPath('data.must_change_password', true);
 
         $this
             ->withToken($oldToken)
-            ->getJson('/v1/users')
+            ->getJson('/api/v1/users')
             ->assertForbidden()
             ->assertJsonPath('message', 'Alteracao de senha obrigatoria.');
 
         $change = $this
             ->withToken($oldToken)
-            ->putJson('/v1/auth/change-password', [
+            ->putJson('/api/v1/auth/change-password', [
                 'password' => 'NovaSenha123!',
                 'password_confirmation' => 'NovaSenha123!',
             ])
@@ -160,25 +160,25 @@ class AuthTest extends TestCase
 
         $this
             ->withToken($oldToken)
-            ->getJson('/v1/auth/me')
+            ->getJson('/api/v1/auth/me')
             ->assertUnauthorized();
 
         $this->app['auth']->forgetGuards();
 
         $this
             ->withToken($newToken)
-            ->getJson('/v1/users')
+            ->getJson('/api/v1/users')
             ->assertOk();
 
         $this
-            ->postJson('/v1/auth/login', [
+            ->postJson('/api/v1/auth/login', [
                 'email' => $user->email,
                 'password' => 'TempPassword123!',
             ])
             ->assertUnprocessable();
 
         $this
-            ->postJson('/v1/auth/login', [
+            ->postJson('/api/v1/auth/login', [
                 'email' => $user->email,
                 'password' => 'NovaSenha123!',
             ])
@@ -195,7 +195,7 @@ class AuthTest extends TestCase
         $token = Password::broker()->createToken($user);
 
         $response = $this
-            ->postJson('/v1/auth/first-access', [
+            ->postJson('/api/v1/auth/first-access', [
                 'email' => $user->email,
                 'token' => $token,
                 'password' => 'SenhaDefinida123!',
@@ -211,7 +211,7 @@ class AuthTest extends TestCase
         ]);
 
         $this
-            ->postJson('/v1/auth/first-access', [
+            ->postJson('/api/v1/auth/first-access', [
                 'email' => $user->email,
                 'token' => $token,
                 'password' => 'OutraSenha123!',
@@ -222,11 +222,11 @@ class AuthTest extends TestCase
 
         $this
             ->withToken($response->json('token'))
-            ->getJson('/v1/users')
+            ->getJson('/api/v1/users')
             ->assertForbidden();
 
         $this
-            ->postJson('/v1/auth/login', [
+            ->postJson('/api/v1/auth/login', [
                 'email' => $user->email,
                 'password' => 'SenhaDefinida123!',
             ])
@@ -249,12 +249,12 @@ class AuthTest extends TestCase
             'password' => 'SenhaDefinida123!',
             'password_confirmation' => 'SenhaDefinida123!',
         ];
-        $this->postJson('/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
+        $this->postJson('/api/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
 
-        $response = $this->postJson('/v1/auth/first-access/resend', ['email' => strtoupper($pending->email)])
+        $response = $this->postJson('/api/v1/auth/first-access/resend', ['email' => strtoupper($pending->email)])
             ->assertOk();
         foreach ([$pending->email, $completed->email, $inactive->email, 'unknown@example.test'] as $email) {
-            $this->postJson('/v1/auth/first-access/resend', ['email' => $email])
+            $this->postJson('/api/v1/auth/first-access/resend', ['email' => $email])
                 ->assertOk()->assertExactJson($response->json());
         }
         Mail::assertSentCount(1);
@@ -262,8 +262,8 @@ class AuthTest extends TestCase
         $this->assertTrue($mail->hasTo($pending->email));
         parse_str(parse_url($mail->firstAccessUrl, PHP_URL_QUERY), $query);
         $this->assertNotSame($expired, $query['token']);
-        $this->postJson('/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
-        $this->postJson('/v1/auth/first-access', [...$payload, 'token' => $query['token']])
+        $this->postJson('/api/v1/auth/first-access', $payload)->assertJsonValidationErrors('token');
+        $this->postJson('/api/v1/auth/first-access', [...$payload, 'token' => $query['token']])
             ->assertOk()->assertJsonPath('user.must_change_password', false);
     }
 
@@ -276,9 +276,9 @@ class AuthTest extends TestCase
         $session = $user->createToken('existing')->plainTextToken;
         $firstAccessToken = Password::broker()->createToken($user);
 
-        $response = $this->postJson('/v1/auth/forgot-password', ['email' => strtoupper($user->email)])->assertOk();
+        $response = $this->postJson('/api/v1/auth/forgot-password', ['email' => strtoupper($user->email)])->assertOk();
         foreach ([$user->email, $pending->email, $inactive->email, 'unknown@example.test'] as $email) {
-            $this->postJson('/v1/auth/forgot-password', ['email' => $email])->assertOk()->assertExactJson($response->json());
+            $this->postJson('/api/v1/auth/forgot-password', ['email' => $email])->assertOk()->assertExactJson($response->json());
         }
 
         Notification::assertCount(1);
@@ -299,13 +299,13 @@ class AuthTest extends TestCase
             'password_confirmation' => 'NovaSenha123!',
         ];
 
-        $this->postJson('/v1/auth/reset-password', [...$payload, 'token' => $firstAccessToken])
+        $this->postJson('/api/v1/auth/reset-password', [...$payload, 'token' => $firstAccessToken])
             ->assertJsonValidationErrors('token');
-        $this->postJson('/v1/auth/reset-password', $payload)->assertOk()->assertJsonMissingPath('token');
-        $this->postJson('/v1/auth/reset-password', $payload)->assertJsonValidationErrors('token');
+        $this->postJson('/api/v1/auth/reset-password', $payload)->assertOk()->assertJsonMissingPath('token');
+        $this->postJson('/api/v1/auth/reset-password', $payload)->assertJsonValidationErrors('token');
         $this->assertDatabaseCount('personal_access_tokens', 0);
-        $this->withToken($session)->getJson('/v1/auth/me')->assertUnauthorized();
-        $this->postJson('/v1/auth/login', ['email' => $user->email, 'password' => $payload['password']])->assertOk();
+        $this->withToken($session)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => $payload['password']])->assertOk();
     }
 
     public function test_profile_password_change_requires_current_password_and_rotates_the_session(): void
@@ -314,20 +314,20 @@ class AuthTest extends TestCase
         $oldToken = $user->createToken('existing')->plainTextToken;
         $payload = ['password' => 'NovaSenha123!', 'password_confirmation' => 'NovaSenha123!'];
 
-        $this->withToken($oldToken)->putJson('/v1/auth/change-password', $payload)
+        $this->withToken($oldToken)->putJson('/api/v1/auth/change-password', $payload)
             ->assertJsonValidationErrors('current_password');
-        $this->putJson('/v1/auth/change-password', [...$payload, 'current_password' => 'incorreta'])
+        $this->putJson('/api/v1/auth/change-password', [...$payload, 'current_password' => 'incorreta'])
             ->assertJsonValidationErrors('current_password');
         $this->assertTrue(Hash::check('password', $user->fresh()->password));
 
-        $response = $this->putJson('/v1/auth/change-password', [...$payload, 'current_password' => 'password'])
+        $response = $this->putJson('/api/v1/auth/change-password', [...$payload, 'current_password' => 'password'])
             ->assertOk()->assertJsonStructure(['token']);
         $this->assertTrue(Hash::check($payload['password'], $user->fresh()->password));
 
         $this->app['auth']->forgetGuards();
-        $this->withToken($oldToken)->getJson('/v1/auth/me')->assertUnauthorized();
+        $this->withToken($oldToken)->getJson('/api/v1/auth/me')->assertUnauthorized();
         $this->app['auth']->forgetGuards();
-        $this->withToken($response->json('token'))->getJson('/v1/auth/me')->assertOk();
+        $this->withToken($response->json('token'))->getJson('/api/v1/auth/me')->assertOk();
     }
 
     public function test_user_can_replace_only_their_own_profile_photo(): void
@@ -335,7 +335,7 @@ class AuthTest extends TestCase
         $user = $this->createUser('desenvolvedor');
         $other = $this->createUser('desenvolvedor');
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1sAAAAASUVORK5CYII=');
-        $url = '/v1/auth/profile/avatar';
+        $url = '/api/v1/auth/profile/avatar';
 
         $this->postJson($url)->assertUnauthorized();
         $this->actingAs($user, 'sanctum')->postJson($url, [
@@ -349,7 +349,7 @@ class AuthTest extends TestCase
 
         $this->assertDatabaseHas('user_avatars', ['user_id' => $user->id]);
         $this->assertDatabaseMissing('user_avatars', ['user_id' => $other->id]);
-        $this->getJson('/v1/auth/me')->assertOk()->assertJsonPath('data.avatar', $response->json('avatar'));
+        $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.avatar', $response->json('avatar'));
         $this->postJson($url, [
             'avatar' => UploadedFile::fake()->createWithContent('replacement.png', $png),
         ])->assertOk();

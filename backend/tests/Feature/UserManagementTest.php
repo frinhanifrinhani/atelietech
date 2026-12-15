@@ -29,7 +29,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/users')
+            ->getJson('/api/v1/users')
             ->assertOk()
             ->assertJsonStructure(['data']);
     }
@@ -62,7 +62,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/users?search=gerente&status=inactive&per_page=5&sort=name&direction=desc')
+            ->getJson('/api/v1/users?search=gerente&status=inactive&per_page=5&sort=name&direction=desc')
             ->assertOk()
             ->assertJsonPath('meta.per_page', 5)
             ->assertJsonCount(1, 'data')
@@ -77,7 +77,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($developer, 'sanctum')
-            ->getJson('/v1/users')
+            ->getJson('/api/v1/users')
             ->assertForbidden()
             ->assertJsonPath('message', 'Acesso negado.');
     }
@@ -91,7 +91,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/users', [
+            ->postJson('/api/v1/users', [
                 'role_id' => $role->id,
                 'name' => 'Nova Pessoa',
                 'email' => 'nova.pessoa@example.com',
@@ -139,7 +139,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/users', [
+            ->postJson('/api/v1/users', [
                 'role_id' => $role->id,
                 'name' => 'Nova Pessoa',
                 'email' => 'senha.payload@example.com',
@@ -164,7 +164,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/roles')
+            ->getJson('/api/v1/roles')
             ->assertOk()
             ->assertJsonFragment(['name' => 'Administrador Geral'])
             ->assertJsonMissing(['name' => 'Perfil Inativo']);
@@ -177,7 +177,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/users', [
+            ->postJson('/api/v1/users', [
                 'role_id' => $role->id,
                 'name' => 'Nova Pessoa',
                 'email' => $admin->email,
@@ -198,7 +198,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/users', [
+            ->postJson('/api/v1/users', [
                 'role_id' => $inactiveRole->id,
                 'name' => 'Nova Pessoa',
                 'email' => 'papel.inativo@example.com',
@@ -215,7 +215,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/users/{$target->id}", [
+            ->patchJson("/api/v1/users/{$target->id}", [
                 'role_id' => $managerRole->id,
                 'name' => 'Pessoa Atualizada',
                 'email' => 'pessoa.atualizada@example.com',
@@ -233,7 +233,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/users/{$target->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/users/{$target->id}/status", ['is_active' => false])
             ->assertOk()
             ->assertJsonPath('data.is_active', false);
 
@@ -241,7 +241,7 @@ class UserManagementTest extends TestCase
 
         $this
             ->withToken($targetToken)
-            ->getJson('/v1/auth/me')
+            ->getJson('/api/v1/auth/me')
             ->assertUnauthorized();
     }
 

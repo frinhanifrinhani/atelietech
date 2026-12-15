@@ -67,7 +67,7 @@ class AttachmentManagementTest extends TestCase
         $file = UploadedFile::fake()->createWithContent('requisitos.pdf', '%PDF-1.4 conteudo');
 
         $response = $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => $file])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => $file])
             ->assertCreated()
             ->assertJsonPath('data.original_name', 'requisitos.pdf')
             ->assertJsonPath('data.extension', 'pdf')
@@ -84,13 +84,13 @@ class AttachmentManagementTest extends TestCase
         Storage::disk('attachments-test')->assertExists($attachment->path);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/tasks/{$task->id}/attachments")
+            ->getJson("/api/v1/tasks/{$task->id}/attachments")
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $response->json('data.id'));
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/attachments/{$attachment->id}")
+            ->getJson("/api/v1/attachments/{$attachment->id}")
             ->assertOk()
             ->assertJsonPath('data.original_name', 'requisitos.pdf')
             ->assertJsonMissingPath('data.path');
@@ -108,17 +108,17 @@ class AttachmentManagementTest extends TestCase
         $task = $this->createTask($this->createProject());
 
         $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('grande.pdf', 10241, 'application/pdf')])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('grande.pdf', 10241, 'application/pdf')])
             ->assertUnprocessable()
             ->assertInvalid('file');
 
         $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('script.exe', 1, 'application/x-msdownload')])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('script.exe', 1, 'application/x-msdownload')])
             ->assertUnprocessable()
             ->assertInvalid('file');
 
         $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", [
+            ->post("/api/v1/tasks/{$task->id}/attachments", [
                 'file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf'),
                 'path' => 'malicioso',
                 'disk' => 'public',
@@ -131,7 +131,7 @@ class AttachmentManagementTest extends TestCase
         $task->delete();
 
         $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])
             ->assertUnprocessable()
             ->assertInvalid('task_id');
     }
@@ -141,25 +141,25 @@ class AttachmentManagementTest extends TestCase
         $task = $this->createTask($this->createProject());
         $attachment = $this->createAttachment($task);
 
-        $this->getJson("/v1/tasks/{$task->id}/attachments")->assertUnauthorized();
-        $this->postJson("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])->assertUnauthorized();
-        $this->getJson("/v1/attachments/{$attachment->id}/download")->assertUnauthorized();
-        $this->deleteJson("/v1/attachments/{$attachment->id}")->assertUnauthorized();
+        $this->getJson("/api/v1/tasks/{$task->id}/attachments")->assertUnauthorized();
+        $this->postJson("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])->assertUnauthorized();
+        $this->getJson("/api/v1/attachments/{$attachment->id}/download")->assertUnauthorized();
+        $this->deleteJson("/api/v1/attachments/{$attachment->id}")->assertUnauthorized();
 
         $this->actingAs($this->createUserWithPermission('tasks.view'), 'sanctum')
-            ->getJson("/v1/tasks/{$task->id}/attachments")
+            ->getJson("/api/v1/tasks/{$task->id}/attachments")
             ->assertForbidden();
 
         $this->actingAs($this->createUserWithPermission('attachments.view'), 'sanctum')
-            ->getJson("/v1/tasks/{$task->id}/attachments")
+            ->getJson("/api/v1/tasks/{$task->id}/attachments")
             ->assertOk();
 
         $this->actingAs($this->createUserWithPermission('attachments.upload'), 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('layout.png', 1, 'image/png')])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('layout.png', 1, 'image/png')])
             ->assertCreated();
 
         $this->actingAs($this->createUserWithPermission('attachments.delete'), 'sanctum')
-            ->deleteJson("/v1/attachments/{$attachment->id}")
+            ->deleteJson("/api/v1/attachments/{$attachment->id}")
             ->assertNoContent();
     }
 
@@ -170,14 +170,14 @@ class AttachmentManagementTest extends TestCase
         $attachment = $this->createAttachment($task, ['original_name' => 'Relatorio final.pdf']);
 
         $this->actingAs($viewer, 'sanctum')
-            ->get("/v1/attachments/{$attachment->id}/download")
+            ->get("/api/v1/attachments/{$attachment->id}/download")
             ->assertOk()
             ->assertHeader('content-disposition', 'attachment; filename="Relatorio final.pdf"');
 
         Storage::disk('attachments-test')->delete($attachment->path);
 
         $this->actingAs($viewer, 'sanctum')
-            ->get("/v1/attachments/{$attachment->id}/download")
+            ->get("/api/v1/attachments/{$attachment->id}/download")
             ->assertNotFound();
     }
 
@@ -188,14 +188,14 @@ class AttachmentManagementTest extends TestCase
         $attachment = $this->createAttachment($task);
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/attachments/{$attachment->id}")
+            ->deleteJson("/api/v1/attachments/{$attachment->id}")
             ->assertNoContent();
 
         $this->assertSoftDeleted('attachments', ['id' => $attachment->id]);
         Storage::disk('attachments-test')->assertExists($attachment->path);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/tasks/{$task->id}/attachments")
+            ->getJson("/api/v1/tasks/{$task->id}/attachments")
             ->assertOk()
             ->assertJsonCount(0, 'data');
 
@@ -213,11 +213,11 @@ class AttachmentManagementTest extends TestCase
         $task = $this->createTask($this->createProject());
 
         $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])
             ->assertCreated();
 
         $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('requisitos.pdf', 1, 'application/pdf')])
             ->assertCreated();
 
         $attachments = Attachment::query()->orderBy('id')->get();
@@ -228,7 +228,7 @@ class AttachmentManagementTest extends TestCase
         $this->assertNotSame($attachments[0]->path, $attachments[1]->path);
 
         $this->actingAs($admin, 'sanctum')
-            ->post("/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('../../arquivo.pdf', 1, 'application/pdf')])
+            ->post("/api/v1/tasks/{$task->id}/attachments", ['file' => UploadedFile::fake()->create('../../arquivo.pdf', 1, 'application/pdf')])
             ->assertCreated();
 
         $malicious = Attachment::query()->latest('id')->firstOrFail();

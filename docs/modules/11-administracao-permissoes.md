@@ -15,8 +15,8 @@ O Kanban de tarefas dentro do projeto usa as [permissões de tarefas](07-tarefas
 
 ## API e auditoria
 
-- `GET /v1/role-permissions` retorna os perfis, as permissões disponíveis e os identificadores já atribuídos por perfil.
-- `PUT /v1/role-permissions/{role}` recebe `permission_ids` e `previous_permission_ids` com as seleções editáveis atual e anterior. Se outro administrador salvou mudanças enquanto a tela estava aberta, a API retorna `409` e a interface oferece recarregar.
+- `GET /api/v1/role-permissions` retorna os perfis, as permissões disponíveis e os identificadores já atribuídos por perfil.
+- `PUT /api/v1/role-permissions/{role}` recebe `permission_ids` e `previous_permission_ids` com as seleções editáveis atual e anterior. Se outro administrador salvou mudanças enquanto a tela estava aberta, a API retorna `409` e a interface oferece recarregar.
 - Cada alteração efetiva registra em `audit_logs` o usuário responsável e as permissões antes e depois, com tipo de entidade `ROLE`.
 
 Veja também [autenticação e usuários](01-autenticacao-usuarios.md), [Dashboard](10-dashboard-visao-gerencial.md) e [Kanban de projetos](05-kanban-processo.md).

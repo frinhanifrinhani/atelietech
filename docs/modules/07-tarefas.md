@@ -109,7 +109,7 @@ Constraints e indices:
 Endpoint:
 
 ```http
-POST /v1/tasks
+POST /api/v1/tasks
 ```
 
 Permissao:
@@ -162,7 +162,7 @@ Raias finais funcionam por `final_status_id`, sem regra por nome de raia. Uma ra
 Endpoint:
 
 ```http
-POST /v1/tasks/{task}/move
+POST /api/v1/tasks/{task}/move
 ```
 
 Payload:
@@ -200,10 +200,10 @@ Responsavel principal e opcional.
 Endpoints:
 
 ```http
-PUT    /v1/tasks/{task}/responsible
-DELETE /v1/tasks/{task}/responsible
-POST   /v1/tasks/{task}/collaborators
-DELETE /v1/tasks/{task}/collaborators/{user}
+PUT    /api/v1/tasks/{task}/responsible
+DELETE /api/v1/tasks/{task}/responsible
+POST   /api/v1/tasks/{task}/collaborators
+DELETE /api/v1/tasks/{task}/collaborators/{user}
 ```
 
 Permissao:
@@ -233,7 +233,7 @@ Eventos de auditoria:
 Edicao:
 
 ```http
-PUT/PATCH /v1/tasks/{task}
+PUT/PATCH /api/v1/tasks/{task}
 ```
 
 Permissao:
@@ -247,7 +247,7 @@ Permite editar `title` e `description`. Campos estruturais de projeto, etapa, it
 Exclusao:
 
 ```http
-DELETE /v1/tasks/{task}
+DELETE /api/v1/tasks/{task}
 ```
 
 Permissao:
@@ -263,7 +263,7 @@ Usa soft delete e registra auditoria `DELETE`.
 Listagem paginada:
 
 ```http
-GET /v1/tasks
+GET /api/v1/tasks
 ```
 
 Filtros:
@@ -279,7 +279,7 @@ Filtros:
 Kanban contextual do Projeto:
 
 ```http
-GET /v1/projects/{project}/tasks/kanban
+GET /api/v1/projects/{project}/tasks/kanban
 ```
 
 As colunas sao `task_workflow_stages` ativas ordenadas por `sort_order, id`. Os cards sao tarefas nao removidas do Projeto, por padrao filtradas pela iteracao atual e etapa atual do Projeto.

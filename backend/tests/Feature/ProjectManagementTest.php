@@ -40,7 +40,7 @@ class ProjectManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', $this->validPayload(['client_id' => $client->id]))
+            ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $client->id]))
             ->assertCreated()
             ->assertJsonPath('message', 'Projeto cadastrado com sucesso.')
             ->assertJsonPath('data.name', 'Projeto Teste')
@@ -79,13 +79,13 @@ class ProjectManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', [])
+            ->postJson('/api/v1/projects', [])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['client_id', 'name']);
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', $this->validPayload([
+            ->postJson('/api/v1/projects', $this->validPayload([
                 'client_id' => $client->id,
                 'status_id' => $this->projectStatusId('INATIVO'),
                 'current_process_stage_id' => ProcessStage::query()->firstOrFail()->id,
@@ -98,7 +98,7 @@ class ProjectManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', $this->validPayload(['client_id' => $client->id]))
+            ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $client->id]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('current_process_stage_id');
     }
@@ -115,18 +115,18 @@ class ProjectManagementTest extends TestCase
         $deletedClient->delete();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', $this->validPayload(['client_id' => $activeClient->id, 'name' => 'Projeto Ativo']))
+            ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $activeClient->id, 'name' => 'Projeto Ativo']))
             ->assertCreated()
             ->assertJsonPath('data.client.id', $activeClient->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', $this->validPayload(['client_id' => $inactiveClient->id, 'name' => 'Projeto Invalido']))
+            ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $inactiveClient->id, 'name' => 'Projeto Invalido']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('client_id')
             ->assertJsonPath('errors.client_id.0', 'O cliente selecionado esta inativo e nao pode receber novos projetos.');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', $this->validPayload(['client_id' => $deletedClient->id, 'name' => 'Projeto Excluido']))
+            ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $deletedClient->id, 'name' => 'Projeto Excluido']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('client_id');
     }
@@ -149,17 +149,17 @@ class ProjectManagementTest extends TestCase
         $this->assertSame(Status::CLIENT_INACTIVE, $project->client->status->slug);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}", ['name' => 'Projeto Historico Atualizado'])
+            ->patchJson("/api/v1/projects/{$project->id}", ['name' => 'Projeto Historico Atualizado'])
             ->assertOk()
             ->assertJsonPath('data.client.id', $inactiveClient->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}", ['client_id' => $inactiveTarget->id, 'name' => 'Troca Invalida'])
+            ->patchJson("/api/v1/projects/{$project->id}", ['client_id' => $inactiveTarget->id, 'name' => 'Troca Invalida'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('client_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}", ['client_id' => $activeClient->id, 'name' => 'Troca Valida'])
+            ->patchJson("/api/v1/projects/{$project->id}", ['client_id' => $activeClient->id, 'name' => 'Troca Valida'])
             ->assertOk()
             ->assertJsonPath('data.client.id', $activeClient->id);
     }
@@ -172,17 +172,17 @@ class ProjectManagementTest extends TestCase
         $scrumMaster = $this->createUser('scrum-master');
         $destination = ProcessStage::query()->where('name', 'Diagnóstico')->firstOrFail();
 
-        $this->getJson('/v1/projects')->assertUnauthorized();
+        $this->getJson('/api/v1/projects')->assertUnauthorized();
 
-        $this->actingAs($developer, 'sanctum')->getJson('/v1/projects')->assertOk();
-        $this->actingAs($manager, 'sanctum')->getJson('/v1/projects')->assertOk();
-        $this->actingAs($developer, 'sanctum')->postJson('/v1/projects', $this->validPayload(['client_id' => $client->id]))->assertForbidden();
-        $this->actingAs($developer, 'sanctum')->patchJson("/v1/projects/{$project->id}", ['name' => 'Sem Permissao'])->assertForbidden();
-        $this->actingAs($manager, 'sanctum')->patchJson("/v1/projects/{$project->id}/status", ['status' => 'INATIVO'])->assertForbidden();
-        $this->actingAs($developer, 'sanctum')->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])->assertForbidden();
-        $this->actingAs($scrumMaster, 'sanctum')->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])->assertOk();
-        $this->actingAs($developer, 'sanctum')->postJson("/v1/projects/{$project->id}/start-iteration")->assertForbidden();
-        $this->actingAs($developer, 'sanctum')->deleteJson("/v1/projects/{$project->id}")->assertForbidden();
+        $this->actingAs($developer, 'sanctum')->getJson('/api/v1/projects')->assertOk();
+        $this->actingAs($manager, 'sanctum')->getJson('/api/v1/projects')->assertOk();
+        $this->actingAs($developer, 'sanctum')->postJson('/api/v1/projects', $this->validPayload(['client_id' => $client->id]))->assertForbidden();
+        $this->actingAs($developer, 'sanctum')->patchJson("/api/v1/projects/{$project->id}", ['name' => 'Sem Permissao'])->assertForbidden();
+        $this->actingAs($manager, 'sanctum')->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'INATIVO'])->assertForbidden();
+        $this->actingAs($developer, 'sanctum')->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])->assertForbidden();
+        $this->actingAs($scrumMaster, 'sanctum')->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])->assertOk();
+        $this->actingAs($developer, 'sanctum')->postJson("/api/v1/projects/{$project->id}/start-iteration")->assertForbidden();
+        $this->actingAs($developer, 'sanctum')->deleteJson("/api/v1/projects/{$project->id}")->assertForbidden();
     }
 
     public function test_project_can_be_updated_without_changing_controlled_fields_and_generates_audit(): void
@@ -199,7 +199,7 @@ class ProjectManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}", [
+            ->patchJson("/api/v1/projects/{$project->id}", [
                 'name' => 'Projeto Atualizado',
                 'client_id' => $nextClient->id,
                 'description' => 'Descricao atualizada.',
@@ -211,7 +211,7 @@ class ProjectManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}", [
+            ->patchJson("/api/v1/projects/{$project->id}", [
                 'name' => 'Projeto Atualizado',
                 'client_id' => $nextClient->id,
                 'description' => 'Descricao atualizada.',
@@ -235,18 +235,18 @@ class ProjectManagementTest extends TestCase
         $project = $this->createProject();
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}/status", ['status' => 'INATIVO'])
+            ->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'INATIVO'])
             ->assertOk()
             ->assertJsonPath('data.status.slug', 'INATIVO')
             ->assertJsonPath('data.status.entity_type', 'PROJECT');
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}/status", ['status' => 'ATIVO'])
+            ->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'ATIVO'])
             ->assertOk()
             ->assertJsonPath('data.status.slug', 'ATIVO');
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/projects/{$project->id}/status", ['status' => 'CONCLUIDO'])
+            ->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'CONCLUIDO'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('status');
 
@@ -261,13 +261,13 @@ class ProjectManagementTest extends TestCase
         $diagnosis = ProcessStage::query()->where('name', 'Diagnóstico')->firstOrFail();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $implementation->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $implementation->id])
             ->assertOk()
             ->assertJsonPath('data.current_process_stage.id', $implementation->id)
             ->assertJsonPath('data.iteration_number', 1);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $diagnosis->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $diagnosis->id])
             ->assertOk()
             ->assertJsonPath('data.current_process_stage.id', $diagnosis->id);
 
@@ -291,17 +291,17 @@ class ProjectManagementTest extends TestCase
         $originalStageId = $project->current_process_stage_id;
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $project->current_process_stage_id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $project->current_process_stage_id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('to_process_stage_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $inactiveStage->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $inactiveStage->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('to_process_stage_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => 999999])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => 999999])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('to_process_stage_id');
 
@@ -317,11 +317,11 @@ class ProjectManagementTest extends TestCase
         $initialStage = ProcessStage::query()->orderBy('sort_order')->orderBy('id')->firstOrFail();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $implementation->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $implementation->id])
             ->assertOk();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/start-iteration")
+            ->postJson("/api/v1/projects/{$project->id}/start-iteration")
             ->assertOk()
             ->assertJsonPath('data.iteration_number', 2)
             ->assertJsonPath('data.current_process_stage.id', $initialStage->id)
@@ -347,7 +347,7 @@ class ProjectManagementTest extends TestCase
         $project = $this->createProject(['status_id' => $this->projectStatusId('CONCLUIDO')]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/start-iteration")
+            ->postJson("/api/v1/projects/{$project->id}/start-iteration")
             ->assertOk()
             ->assertJsonPath('data.status.slug', 'ATIVO')
             ->assertJsonPath('data.iteration_number', 2);
@@ -362,17 +362,17 @@ class ProjectManagementTest extends TestCase
         $deleted->delete();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$canceled->id}/start-iteration")
+            ->postJson("/api/v1/projects/{$canceled->id}/start-iteration")
             ->assertUnprocessable()
             ->assertJsonValidationErrors('project');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$inactive->id}/start-iteration")
+            ->postJson("/api/v1/projects/{$inactive->id}/start-iteration")
             ->assertUnprocessable()
             ->assertJsonValidationErrors('project');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$deleted->id}/start-iteration")
+            ->postJson("/api/v1/projects/{$deleted->id}/start-iteration")
             ->assertNotFound();
     }
 
@@ -383,12 +383,12 @@ class ProjectManagementTest extends TestCase
         $cancelable = $this->createProject(['name' => 'Projeto Cancelavel']);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/complete", ['conclusion_notes' => 'Entrega concluida.'])
+            ->postJson("/api/v1/projects/{$project->id}/complete", ['conclusion_notes' => 'Entrega concluida.'])
             ->assertOk()
             ->assertJsonPath('data.status.slug', 'CONCLUIDO');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$cancelable->id}/cancel", ['cancellation_notes' => 'Cliente pausou o projeto.'])
+            ->postJson("/api/v1/projects/{$cancelable->id}/cancel", ['cancellation_notes' => 'Cliente pausou o projeto.'])
             ->assertOk()
             ->assertJsonPath('data.status.slug', 'CANCELADO');
 
@@ -403,11 +403,11 @@ class ProjectManagementTest extends TestCase
         $destination = ProcessStage::query()->where('name', 'Diagnóstico')->firstOrFail();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
             ->assertOk();
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/projects/{$project->id}/movements")
+            ->getJson("/api/v1/projects/{$project->id}/movements")
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.iteration_number', 1)
@@ -420,14 +420,14 @@ class ProjectManagementTest extends TestCase
         $project = $this->createProject();
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/projects/{$project->id}")
+            ->deleteJson("/api/v1/projects/{$project->id}")
             ->assertNoContent();
 
         $this->assertSoftDeleted('projects', ['id' => $project->id]);
         $this->assertNotNull(Project::withTrashed()->find($project->id));
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson('/v1/projects')
+            ->getJson('/api/v1/projects')
             ->assertOk()
             ->assertJsonMissing(['name' => $project->name]);
 
@@ -456,24 +456,24 @@ class ProjectManagementTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson('/v1/projects?search=Portal&per_page=5&sort=created_at&direction=desc')
+            ->getJson('/api/v1/projects?search=Portal&per_page=5&sort=created_at&direction=desc')
             ->assertOk()
             ->assertJsonPath('meta.per_page', 5)
             ->assertJsonPath('data.0.id', $active->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson('/v1/projects?search=Beta')
+            ->getJson('/api/v1/projects?search=Beta')
             ->assertOk()
             ->assertJsonPath('data.0.id', $inactive->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/projects?client_id={$alphaClient->id}")
+            ->getJson("/api/v1/projects?client_id={$alphaClient->id}")
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.client.id', $alphaClient->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson('/v1/projects?status=INATIVO')
+            ->getJson('/api/v1/projects?status=INATIVO')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.status.slug', 'INATIVO');
@@ -485,7 +485,7 @@ class ProjectManagementTest extends TestCase
         $client = $this->createClient();
 
         $response = $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/projects', $this->validPayload(['client_id' => $client->id]))
+            ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $client->id]))
             ->assertCreated();
 
         $this->assertDatabaseHas('projects', [
@@ -528,16 +528,16 @@ class ProjectManagementTest extends TestCase
         ]);
         $deleted->delete();
 
-        $this->getJson('/v1/projects/kanban')->assertUnauthorized();
-        $this->actingAs($developer, 'sanctum')->getJson('/v1/projects/kanban')->assertOk();
+        $this->getJson('/api/v1/projects/kanban')->assertUnauthorized();
+        $this->actingAs($developer, 'sanctum')->getJson('/api/v1/projects/kanban')->assertOk();
         $boardPermission = \App\Models\Permission::query()->where('slug', 'kanban.view')->value('id');
         $developer->role->permissions()->detach($boardPermission);
         $developer->unsetRelation('role');
-        $this->getJson('/v1/projects/kanban')->assertForbidden();
-        $this->getJson('/v1/projects')->assertOk();
+        $this->getJson('/api/v1/projects/kanban')->assertForbidden();
+        $this->getJson('/api/v1/projects')->assertOk();
 
         $response = $this->actingAs($admin, 'sanctum')
-            ->getJson('/v1/projects/kanban')
+            ->getJson('/api/v1/projects/kanban')
             ->assertOk()
             ->assertJsonPath('data.stages.0.id', $planning->id)
             ->assertJsonPath('data.stages.0.projects.0.id', $active->id)
@@ -554,7 +554,7 @@ class ProjectManagementTest extends TestCase
         $this->assertSame([], collect($stages[$diagnosis->id]['projects'])->pluck('id')->all());
 
         $filtered = $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/projects/kanban?status=INATIVO&client_id={$betaClient->id}&search=Beta")
+            ->getJson("/api/v1/projects/kanban?status=INATIVO&client_id={$betaClient->id}&search=Beta")
             ->assertOk()
             ->json('data.stages');
 

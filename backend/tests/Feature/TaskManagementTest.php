@@ -70,7 +70,7 @@ class TaskManagementTest extends TestCase
         $openStatus = $this->taskStatus(Status::TASK_OPEN);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', [
+            ->postJson('/api/v1/tasks', [
                 'project_id' => $project->id,
                 'title' => 'Implementar endpoint',
                 'description' => 'Criar endpoint de tarefas.',
@@ -106,12 +106,12 @@ class TaskManagementTest extends TestCase
         $this->createTask($project, ['task_code' => 'TASK-000099', 'title' => 'Codigo existente']);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', ['project_id' => $project->id, 'title' => 'Primeira via API'])
+            ->postJson('/api/v1/tasks', ['project_id' => $project->id, 'title' => 'Primeira via API'])
             ->assertCreated()
             ->assertJsonPath('data.task_code', 'TASK-000100');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', ['project_id' => $project->id, 'title' => 'Segunda via API'])
+            ->postJson('/api/v1/tasks', ['project_id' => $project->id, 'title' => 'Segunda via API'])
             ->assertCreated()
             ->assertJsonPath('data.task_code', 'TASK-000101');
 
@@ -126,7 +126,7 @@ class TaskManagementTest extends TestCase
         $inactiveUser = $this->createUser('desenvolvedor', ['is_active' => false]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', [
+            ->postJson('/api/v1/tasks', [
                 'project_id' => $project->id,
                 'title' => 'Payload malicioso',
                 'process_stage_id' => ProcessStage::query()->where('id', '!=', $project->current_process_stage_id)->value('id'),
@@ -140,26 +140,26 @@ class TaskManagementTest extends TestCase
             ->assertJsonValidationErrors(['process_stage_id', 'iteration_number', 'current_workflow_stage_id', 'status_id', 'opened_at', 'due_date']);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', ['project_id' => $inactiveProject->id, 'title' => 'Nao permite'])
+            ->postJson('/api/v1/tasks', ['project_id' => $inactiveProject->id, 'title' => 'Nao permite'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('project_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', ['project_id' => 999999, 'title' => 'Invalida'])
+            ->postJson('/api/v1/tasks', ['project_id' => 999999, 'title' => 'Invalida'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('project_id');
 
         TaskWorkflowStage::query()->where('is_initial', true)->update(['is_active' => false, 'is_initial' => false]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', ['project_id' => $project->id, 'title' => 'Sem raia'])
+            ->postJson('/api/v1/tasks', ['project_id' => $project->id, 'title' => 'Sem raia'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('current_workflow_stage_id');
 
         TaskWorkflowStage::query()->where('name', 'Aberta')->update(['is_active' => true, 'is_initial' => true]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/v1/tasks', [
+            ->postJson('/api/v1/tasks', [
                 'project_id' => $project->id,
                 'title' => 'Usuario inativo',
                 'responsible_user_id' => $inactiveUser->id,
@@ -175,7 +175,7 @@ class TaskManagementTest extends TestCase
         $task = $this->createTask($project, ['title' => 'Criar tela']);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/tasks/{$task->id}", [
+            ->patchJson("/api/v1/tasks/{$task->id}", [
                 'title' => 'Criar tela de tarefas',
                 'description' => 'Descricao atualizada.',
                 'status_id' => $this->taskStatus(Status::TASK_COMPLETED)->id,
@@ -184,23 +184,23 @@ class TaskManagementTest extends TestCase
             ->assertJsonValidationErrors('status_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/tasks/{$task->id}", ['title' => 'Criar tela de tarefas', 'description' => 'Descricao atualizada.'])
+            ->patchJson("/api/v1/tasks/{$task->id}", ['title' => 'Criar tela de tarefas', 'description' => 'Descricao atualizada.'])
             ->assertOk()
             ->assertJsonPath('data.title', 'Criar tela de tarefas');
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/tasks?project_id={$project->id}&iteration_number={$project->iteration_number}&process_stage_id={$project->current_process_stage_id}&status=ABERTA&search=tela")
+            ->getJson("/api/v1/tasks?project_id={$project->id}&iteration_number={$project->iteration_number}&process_stage_id={$project->current_process_stage_id}&status=ABERTA&search=tela")
             ->assertOk()
             ->assertJsonCount(1, 'data');
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson("/v1/projects/{$project->id}/tasks/kanban")
+            ->getJson("/api/v1/projects/{$project->id}/tasks/kanban")
             ->assertOk()
             ->assertJsonPath('data.project.id', $project->id)
             ->assertJsonPath('data.stages.0.tasks.0.id', $task->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/tasks/{$task->id}")
+            ->deleteJson("/api/v1/tasks/{$task->id}")
             ->assertNoContent();
 
         $this->assertSoftDeleted('tasks', ['id' => $task->id]);
@@ -225,7 +225,7 @@ class TaskManagementTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $development->id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $development->id])
             ->assertOk()
             ->assertJsonPath('data.workflow_stage.id', $development->id)
             ->assertJsonPath('data.status.slug', Status::TASK_IN_PROGRESS);
@@ -234,14 +234,14 @@ class TaskManagementTest extends TestCase
         $this->assertNotNull($startedAt);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $test->id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $test->id])
             ->assertOk()
             ->assertJsonPath('data.status.slug', Status::TASK_IN_PROGRESS);
 
         $this->assertSame($startedAt, $task->refresh()->started_at?->toISOString());
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $completed->id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $completed->id])
             ->assertOk()
             ->assertJsonPath('data.status.slug', Status::TASK_COMPLETED);
 
@@ -249,7 +249,7 @@ class TaskManagementTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['operation' => 'COMPLETE', 'entity_type' => 'TASK', 'entity_id' => $task->id]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $development->id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $development->id])
             ->assertOk()
             ->assertJsonPath('data.status.slug', Status::TASK_IN_PROGRESS)
             ->assertJsonPath('data.completed_at', null);
@@ -258,7 +258,7 @@ class TaskManagementTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['operation' => 'REOPEN', 'entity_type' => 'TASK', 'entity_id' => $task->id]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $canceled->id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $canceled->id])
             ->assertOk()
             ->assertJsonPath('data.status.slug', Status::TASK_CANCELED);
 
@@ -274,19 +274,19 @@ class TaskManagementTest extends TestCase
         $inactive = TaskWorkflowStage::query()->where('name', 'Teste')->firstOrFail();
         $inactive->update(['is_active' => false]);
 
-        $this->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $inactive->id])->assertUnauthorized();
+        $this->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $inactive->id])->assertUnauthorized();
 
         $this->actingAs($viewer, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $inactive->id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $inactive->id])
             ->assertForbidden();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $task->current_workflow_stage_id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $task->current_workflow_stage_id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('current_workflow_stage_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $inactive->id])
+            ->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $inactive->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('current_workflow_stage_id');
     }
@@ -301,44 +301,44 @@ class TaskManagementTest extends TestCase
         $inactive = $this->createUser('desenvolvedor', ['email' => 'inactive@example.com', 'is_active' => false]);
 
         $this->actingAs($admin, 'sanctum')
-            ->putJson("/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $user->id])
+            ->putJson("/api/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $user->id])
             ->assertOk()
             ->assertJsonPath('data.responsible.id', $user->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/collaborators", ['user_id' => $user->id])
+            ->postJson("/api/v1/tasks/{$task->id}/collaborators", ['user_id' => $user->id])
             ->assertOk()
             ->assertJsonPath('data.responsible', null)
             ->assertJsonPath('data.collaborators.0.id', $user->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/collaborators", ['user_id' => $user->id])
+            ->postJson("/api/v1/tasks/{$task->id}/collaborators", ['user_id' => $user->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('user_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->putJson("/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $user->id])
+            ->putJson("/api/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $user->id])
             ->assertOk()
             ->assertJsonPath('data.responsible.id', $user->id)
             ->assertJsonCount(0, 'data.collaborators');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/collaborators", ['user_id' => $inactive->id])
+            ->postJson("/api/v1/tasks/{$task->id}/collaborators", ['user_id' => $inactive->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('user_id');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/tasks/{$task->id}/collaborators", ['user_id' => $other->id])
+            ->postJson("/api/v1/tasks/{$task->id}/collaborators", ['user_id' => $other->id])
             ->assertOk()
             ->assertJsonPath('data.collaborators.0.id', $other->id);
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/tasks/{$task->id}/collaborators/{$other->id}")
+            ->deleteJson("/api/v1/tasks/{$task->id}/collaborators/{$other->id}")
             ->assertOk()
             ->assertJsonCount(0, 'data.collaborators');
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/tasks/{$task->id}/responsible")
+            ->deleteJson("/api/v1/tasks/{$task->id}/responsible")
             ->assertOk()
             ->assertJsonPath('data.responsible', null);
 
@@ -354,12 +354,12 @@ class TaskManagementTest extends TestCase
         $targetStage = TaskWorkflowStage::query()->where('name', 'Desenvolvimento')->firstOrFail();
         $user = $this->createUser('desenvolvedor');
 
-        $this->actingAs($this->createUserWithPermission('tasks.view'), 'sanctum')->getJson('/v1/tasks')->assertOk();
-        $this->actingAs($this->createUserWithPermission('tasks.create'), 'sanctum')->postJson('/v1/tasks', ['project_id' => $project->id, 'title' => 'Nova'])->assertCreated();
-        $this->actingAs($this->createUserWithPermission('tasks.update'), 'sanctum')->patchJson("/v1/tasks/{$task->id}", ['title' => 'Atualizada'])->assertOk();
-        $this->actingAs($this->createUserWithPermission('tasks.move'), 'sanctum')->postJson("/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $targetStage->id])->assertOk();
-        $this->actingAs($this->createUserWithPermission('tasks.assign'), 'sanctum')->putJson("/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $user->id])->assertOk();
-        $this->actingAs($this->createUserWithPermission('tasks.delete'), 'sanctum')->deleteJson("/v1/tasks/{$task->id}")->assertNoContent();
+        $this->actingAs($this->createUserWithPermission('tasks.view'), 'sanctum')->getJson('/api/v1/tasks')->assertOk();
+        $this->actingAs($this->createUserWithPermission('tasks.create'), 'sanctum')->postJson('/api/v1/tasks', ['project_id' => $project->id, 'title' => 'Nova'])->assertCreated();
+        $this->actingAs($this->createUserWithPermission('tasks.update'), 'sanctum')->patchJson("/api/v1/tasks/{$task->id}", ['title' => 'Atualizada'])->assertOk();
+        $this->actingAs($this->createUserWithPermission('tasks.move'), 'sanctum')->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $targetStage->id])->assertOk();
+        $this->actingAs($this->createUserWithPermission('tasks.assign'), 'sanctum')->putJson("/api/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $user->id])->assertOk();
+        $this->actingAs($this->createUserWithPermission('tasks.delete'), 'sanctum')->deleteJson("/api/v1/tasks/{$task->id}")->assertNoContent();
     }
 
     public function test_rn22_blocks_requires_justification_records_count_and_ignores_old_iteration_or_other_stage_tasks(): void
@@ -394,19 +394,19 @@ class TaskManagementTest extends TestCase
         $currentStage->update(['require_completed_tasks' => true]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('to_process_stage_id');
 
         $currentStage->update(['require_completed_tasks' => false]);
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('justification');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", [
+            ->postJson("/api/v1/projects/{$project->id}/move", [
                 'to_process_stage_id' => $destination->id,
                 'justification' => 'Pendencia aceita pelo cliente.',
             ])
@@ -427,7 +427,7 @@ class TaskManagementTest extends TestCase
         $project->refresh();
         $nextDestination = ProcessStage::query()->whereNotIn('id', [$project->current_process_stage_id])->orderBy('sort_order')->firstOrFail();
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/v1/projects/{$project->id}/move", ['to_process_stage_id' => $nextDestination->id])
+            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $nextDestination->id])
             ->assertOk();
     }
 
@@ -437,20 +437,20 @@ class TaskManagementTest extends TestCase
         Storage::fake('local');
 
         $admin = $this->createUser('administrador-geral');
-        $token = $this->postJson('/v1/auth/login', [
+        $token = $this->postJson('/api/v1/auth/login', [
             'email' => $admin->email,
             'password' => 'password',
         ])->assertOk()->json('token');
         $this->withToken($token);
 
-        $clientId = $this->postJson('/v1/clients', [
+        $clientId = $this->postJson('/api/v1/clients', [
             'company_name' => 'Cliente integrado',
             'document_type' => 'CPF',
             'document_number' => '529.982.247-25',
             'email' => 'cliente-integrado@example.com',
         ])->assertCreated()->json('data.id');
 
-        $project = $this->postJson('/v1/projects', [
+        $project = $this->postJson('/api/v1/projects', [
             'name' => 'Projeto integrado',
             'client_id' => $clientId,
         ])->assertCreated()->assertJsonPath('data.iteration_number', 1)->json('data');
@@ -459,33 +459,33 @@ class TaskManagementTest extends TestCase
         $origin->update(['require_completed_tasks' => true]);
         $destination = ProcessStage::query()->where('sort_order', '>', $origin->sort_order)->orderBy('sort_order')->firstOrFail();
 
-        $taskId = $this->postJson('/v1/tasks', [
+        $taskId = $this->postJson('/api/v1/tasks', [
             'project_id' => $projectId,
             'title' => 'Tarefa integrada',
         ])->assertCreated()->assertJsonPath('data.iteration_number', 1)->json('data.id');
-        $subtaskId = $this->postJson("/v1/tasks/{$taskId}/subtasks", [
+        $subtaskId = $this->postJson("/api/v1/tasks/{$taskId}/subtasks", [
             'title' => 'Subtarefa integrada',
         ])->assertCreated()->json('data.id');
-        $this->postJson("/v1/subtasks/{$subtaskId}/complete")->assertOk();
+        $this->postJson("/api/v1/subtasks/{$subtaskId}/complete")->assertOk();
 
         $file = UploadedFile::fake()->createWithContent('requisitos.pdf', '%PDF-1.4 conteudo');
-        $attachmentId = $this->post("/v1/tasks/{$taskId}/attachments", ['file' => $file])
+        $attachmentId = $this->post("/api/v1/tasks/{$taskId}/attachments", ['file' => $file])
             ->assertCreated()->assertJsonMissingPath('data.path')->json('data.id');
-        $this->get("/v1/attachments/{$attachmentId}/download")->assertDownload('requisitos.pdf');
+        $this->get("/api/v1/attachments/{$attachmentId}/download")->assertDownload('requisitos.pdf');
 
         $movement = ['to_process_stage_id' => $destination->id];
-        $this->postJson("/v1/projects/{$projectId}/move", $movement)
+        $this->postJson("/api/v1/projects/{$projectId}/move", $movement)
             ->assertUnprocessable()->assertJsonValidationErrors('to_process_stage_id');
 
         $finalStage = TaskWorkflowStage::query()
             ->whereHas('finalStatus', fn ($query) => $query->where('slug', Status::TASK_COMPLETED))
             ->firstOrFail();
-        $this->postJson("/v1/tasks/{$taskId}/move", ['task_workflow_stage_id' => $finalStage->id])
+        $this->postJson("/api/v1/tasks/{$taskId}/move", ['task_workflow_stage_id' => $finalStage->id])
             ->assertOk()->assertJsonPath('data.status.slug', Status::TASK_COMPLETED);
-        $this->postJson("/v1/projects/{$projectId}/move", $movement)
+        $this->postJson("/api/v1/projects/{$projectId}/move", $movement)
             ->assertOk()->assertJsonPath('data.current_process_stage.id', $destination->id);
 
-        $this->getJson('/v1/dashboard')->assertOk()
+        $this->getJson('/api/v1/dashboard')->assertOk()
             ->assertJsonPath('data.clients.active', 1)
             ->assertJsonPath('data.projects.active', 1)
             ->assertJsonPath('data.tasks.completed', 1);

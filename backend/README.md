@@ -1,6 +1,6 @@
 # API do Ateliê Tech
 
-API Laravel 13 com Sanctum e PostgreSQL. Os controllers usam Form Requests, services, repositories e API Resources. Os endpoints de negócio ficam em `/v1`.
+API Laravel 13 com Sanctum e PostgreSQL. Os controllers usam Form Requests, services, repositories e API Resources. Os endpoints de negócio ficam em `/api/v1`.
 
 ## Desenvolvimento
 
