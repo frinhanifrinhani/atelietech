@@ -24,15 +24,15 @@ class DashboardTest extends TestCase
     public function test_requires_authentication_and_omits_unauthorized_sections(): void
     {
         $this->seed([RolePermissionSeeder::class, StatusSeeder::class]);
-        $this->getJson('/v1/dashboard')->assertUnauthorized();
+        $this->getJson('/api/v1/dashboard')->assertUnauthorized();
 
         $role = Role::query()->create(['name' => 'Visão parcial', 'slug' => 'dashboard-test', 'is_active' => true]);
         $this->actingAs(User::factory()->create(['role_id' => $role->id]), 'sanctum');
-        $this->getJson('/v1/dashboard')->assertForbidden();
+        $this->getJson('/api/v1/dashboard')->assertForbidden();
 
         $role->permissions()->sync(Permission::query()->whereIn('slug', ['dashboard.view', 'tasks.view'])->pluck('id'));
         $this->actingAs(User::factory()->create(['role_id' => $role->id]), 'sanctum')
-            ->getJson('/v1/dashboard')->assertOk()
+            ->getJson('/api/v1/dashboard')->assertOk()
             ->assertJsonPath('data.tasks.open', 0)
             ->assertJsonCount(4, 'data.tasks.by_status')
             ->assertJsonMissingPath('data.clients')
@@ -78,7 +78,7 @@ class DashboardTest extends TestCase
         }
         $this->task($project, Status::TASK_OPEN, 2)->delete();
 
-        $response = $this->actAsRole('administrador-geral')->getJson('/v1/dashboard')->assertOk();
+        $response = $this->actAsRole('administrador-geral')->getJson('/api/v1/dashboard')->assertOk();
         $response->assertJsonPath('data.clients.active', 1)
             ->assertJsonPath('data.projects.active', 11)
             ->assertJsonPath('data.projects.completed', 1)
@@ -97,7 +97,7 @@ class DashboardTest extends TestCase
         $this->assertSame([1, 9, 0, 1], array_column($response->json('data.projects.by_stage'), 'count'));
         $this->assertEquals($taskCounts, array_column($response->json('data.tasks.by_status'), 'count', 'slug'));
 
-        $this->actAsRole('desenvolvedor')->getJson('/v1/dashboard')->assertOk()
+        $this->actAsRole('desenvolvedor')->getJson('/api/v1/dashboard')->assertOk()
             ->assertJsonMissingPath('data.clients')
             ->assertJsonMissingPath('data.projects.recent.0.client')
             ->assertJsonPath('data.projects.recent.0.id', $project->id)

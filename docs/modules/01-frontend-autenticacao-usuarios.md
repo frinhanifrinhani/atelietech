@@ -45,14 +45,14 @@ Em instalações existentes, execute `php artisan migrate` no diretório `backen
 A URL da API deve ser definida por:
 
 ```text
-VITE_API_BASE_URL=http://api.atelietech.local/v1
+VITE_API_BASE_URL=http://api.atelietech.local/api/v1
 ```
 
 O arquivo `.env` local nao deve ser versionado. O `.env.example` contem apenas o nome da variavel.
 
 ## Integracao com API
 
-Endpoints consumidos com base `http://api.atelietech.local/v1`:
+Endpoints consumidos com base `http://api.atelietech.local/api/v1`:
 
 - `POST /auth/login`
 - `POST /auth/first-access`

@@ -115,7 +115,7 @@ class PermissionMatrixTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/users')
+            ->getJson('/api/v1/users')
             ->assertOk();
     }
 
@@ -125,20 +125,20 @@ class PermissionMatrixTest extends TestCase
         $role = Role::query()->where('slug', 'desenvolvedor')->firstOrFail();
         $payload = ['permission_ids' => [], 'previous_permission_ids' => []];
 
-        $this->getJson('/v1/role-permissions')->assertUnauthorized();
+        $this->getJson('/api/v1/role-permissions')->assertUnauthorized();
 
         $member = User::factory()->create(['role_id' => $role->id]);
-        $this->actingAs($member, 'sanctum')->getJson('/v1/role-permissions')->assertForbidden();
-        $this->putJson("/v1/role-permissions/{$role->id}", $payload)->assertForbidden();
+        $this->actingAs($member, 'sanctum')->getJson('/api/v1/role-permissions')->assertForbidden();
+        $this->putJson("/api/v1/role-permissions/{$role->id}", $payload)->assertForbidden();
 
         $admin = User::factory()->create(['role_id' => $adminRole->id]);
-        $this->actingAs($admin, 'sanctum')->getJson('/v1/role-permissions')
+        $this->actingAs($admin, 'sanctum')->getJson('/api/v1/role-permissions')
             ->assertOk()
             ->assertJsonFragment(['name' => $adminRole->name, 'editable' => false]);
-        $this->putJson("/v1/role-permissions/{$adminRole->id}", $payload)->assertForbidden();
+        $this->putJson("/api/v1/role-permissions/{$adminRole->id}", $payload)->assertForbidden();
 
         $role->update(['is_active' => false]);
-        $this->putJson("/v1/role-permissions/{$role->id}", $payload)->assertForbidden();
+        $this->putJson("/api/v1/role-permissions/{$role->id}", $payload)->assertForbidden();
     }
 
     public function test_permission_updates_are_validated_audited_and_preserved_on_reseed(): void
@@ -150,7 +150,7 @@ class PermissionMatrixTest extends TestCase
         $before = $role->permissions()->pluck('permissions.id')->all();
         $clients = Permission::query()->where('slug', 'clients.view')->firstOrFail();
         $reserved = Permission::query()->where('slug', 'users.update')->firstOrFail();
-        $url = "/v1/role-permissions/{$role->id}";
+        $url = "/api/v1/role-permissions/{$role->id}";
 
         $this->actingAs($admin, 'sanctum')
             ->putJson($url, ['permission_ids' => [$reserved->id], 'previous_permission_ids' => $before])
@@ -166,7 +166,7 @@ class PermissionMatrixTest extends TestCase
 
         $this->seed(RolePermissionSeeder::class);
         $this->assertSame([$clients->id], $role->permissions()->pluck('permissions.id')->all());
-        $this->actingAs($member, 'sanctum')->getJson('/v1/clients')->assertOk();
-        $this->getJson('/v1/projects')->assertForbidden();
+        $this->actingAs($member, 'sanctum')->getJson('/api/v1/clients')->assertOk();
+        $this->getJson('/api/v1/projects')->assertForbidden();
     }
 }

@@ -104,7 +104,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/task-workflow-stages')
+            ->getJson('/api/v1/task-workflow-stages')
             ->assertOk()
             ->assertJsonCount(4, 'data')
             ->assertJsonPath('data.0.name', 'Aberta')
@@ -112,14 +112,14 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/task-workflow-stages?is_active=false')
+            ->getJson('/api/v1/task-workflow-stages?is_active=false')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.name', 'Teste');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/task-workflow-stages/final-statuses')
+            ->getJson('/api/v1/task-workflow-stages/final-statuses')
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.entity_type', Status::TASK)
@@ -133,7 +133,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/task-workflow-stages', [
+            ->postJson('/api/v1/task-workflow-stages', [
                 'name' => 'Backlog',
                 'description' => 'Entrada refinada antes da abertura.',
                 'is_initial' => true,
@@ -144,7 +144,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/task-workflow-stages', [
+            ->postJson('/api/v1/task-workflow-stages', [
                 'name' => 'Backlog',
                 'description' => 'Entrada refinada antes da abertura.',
                 'is_initial' => true,
@@ -171,7 +171,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/task-workflow-stages', [
+            ->postJson('/api/v1/task-workflow-stages', [
                 'name' => 'Cancelada',
                 'is_final' => true,
             ])
@@ -180,7 +180,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/task-workflow-stages', [
+            ->postJson('/api/v1/task-workflow-stages', [
                 'name' => 'Cancelada',
                 'is_final' => true,
                 'final_status_id' => $clientStatus->id,
@@ -190,7 +190,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/task-workflow-stages', [
+            ->postJson('/api/v1/task-workflow-stages', [
                 'name' => 'Cancelada',
                 'is_final' => true,
                 'final_status_id' => $openTaskStatus->id,
@@ -206,7 +206,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/task-workflow-stages', [
+            ->postJson('/api/v1/task-workflow-stages', [
                 'name' => 'Cancelada',
                 'is_final' => true,
                 'final_status_id' => $canceledStatus->id,
@@ -227,7 +227,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}", [
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}", [
                 'name' => 'Validação',
                 'description' => 'Nova descricao.',
                 'is_final' => true,
@@ -239,7 +239,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}", [
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}", [
                 'name' => 'Validação',
                 'description' => 'Nova descricao.',
                 'is_final' => true,
@@ -252,7 +252,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}", [
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}", [
                 'is_final' => true,
                 'final_status_id' => $canceledStatus->id,
             ])
@@ -261,7 +261,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}", [
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}", [
                 'is_final' => false,
             ])
             ->assertOk()
@@ -288,7 +288,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/task-workflow-stages', [
+            ->postJson('/api/v1/task-workflow-stages', [
                 'name' => 'Impossivel',
                 'is_initial' => true,
                 'is_final' => true,
@@ -299,7 +299,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}", ['is_initial' => true])
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}", ['is_initial' => true])
             ->assertOk()
             ->assertJsonPath('data.is_initial', true);
 
@@ -315,7 +315,7 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/task-workflow-stages/reorder', ['stages' => $reversed])
+            ->putJson('/api/v1/task-workflow-stages/reorder', ['stages' => $reversed])
             ->assertOk()
             ->assertJsonPath('data.0.id', $reversed[0])
             ->assertJsonPath('data.0.sort_order', 1)
@@ -336,19 +336,19 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/task-workflow-stages/reorder', ['stages' => [$ids[0], $ids[0]]])
+            ->putJson('/api/v1/task-workflow-stages/reorder', ['stages' => [$ids[0], $ids[0]]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('stages.1');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/task-workflow-stages/reorder', ['stages' => [$ids[0], 999999]])
+            ->putJson('/api/v1/task-workflow-stages/reorder', ['stages' => [$ids[0], 999999]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('stages.1');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/task-workflow-stages/reorder', ['stages' => array_slice($ids, 0, 2)])
+            ->putJson('/api/v1/task-workflow-stages/reorder', ['stages' => array_slice($ids, 0, 2)])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('stages');
     }
@@ -361,20 +361,20 @@ class TaskWorkflowStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$initial->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/task-workflow-stages/{$initial->id}/status", ['is_active' => false])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('is_active');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
             ->assertOk()
             ->assertJsonPath('data.is_active', false)
             ->assertJsonPath('data.is_initial', false);
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => true])
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => true])
             ->assertOk()
             ->assertJsonPath('data.is_active', true);
 
@@ -413,14 +413,14 @@ class TaskWorkflowStageManagementTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('is_active');
 
         $task->delete();
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
             ->assertOk()
             ->assertJsonPath('data.is_active', false);
     }
@@ -429,31 +429,31 @@ class TaskWorkflowStageManagementTest extends TestCase
     {
         $stage = TaskWorkflowStage::query()->where('name', 'Desenvolvimento')->firstOrFail();
 
-        $this->getJson('/v1/task-workflow-stages')->assertUnauthorized();
+        $this->getJson('/api/v1/task-workflow-stages')->assertUnauthorized();
 
         $this->actingAs($this->createUser('desenvolvedor'), 'sanctum')
-            ->getJson('/v1/task-workflow-stages')
+            ->getJson('/api/v1/task-workflow-stages')
             ->assertForbidden();
 
         $this->actingAs($this->createUserWithPermission('task_workflow_stages.view'), 'sanctum')
-            ->getJson('/v1/task-workflow-stages')
+            ->getJson('/api/v1/task-workflow-stages')
             ->assertOk();
 
         $this->actingAs($this->createUserWithPermission('task_workflow_stages.create'), 'sanctum')
-            ->postJson('/v1/task-workflow-stages', ['name' => 'Homologação'])
+            ->postJson('/api/v1/task-workflow-stages', ['name' => 'Homologação'])
             ->assertCreated();
 
         $this->actingAs($this->createUserWithPermission('task_workflow_stages.update'), 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}", ['description' => 'Atualizada.'])
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}", ['description' => 'Atualizada.'])
             ->assertOk();
 
         $ids = TaskWorkflowStage::query()->orderBy('sort_order')->orderBy('id')->pluck('id')->all();
         $this->actingAs($this->createUserWithPermission('task_workflow_stages.reorder'), 'sanctum')
-            ->putJson('/v1/task-workflow-stages/reorder', ['stages' => $ids])
+            ->putJson('/api/v1/task-workflow-stages/reorder', ['stages' => $ids])
             ->assertOk();
 
         $this->actingAs($this->createUserWithPermission('task_workflow_stages.inactivate'), 'sanctum')
-            ->patchJson("/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/task-workflow-stages/{$stage->id}/status", ['is_active' => false])
             ->assertOk();
     }
 

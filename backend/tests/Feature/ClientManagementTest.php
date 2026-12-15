@@ -33,7 +33,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload([
+            ->postJson('/api/v1/clients', $this->validPayload([
                 'document_type' => 'CPF',
                 'document_number' => '529.982.247-25',
             ]))
@@ -63,7 +63,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload([
+            ->postJson('/api/v1/clients', $this->validPayload([
                 'document_type' => 'CNPJ',
                 'document_number' => '11.222.333/0001-81',
             ]))
@@ -77,7 +77,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload([
+            ->postJson('/api/v1/clients', $this->validPayload([
                 'document_type' => 'CPF',
                 'document_number' => '111.111.111-11',
             ]))
@@ -86,7 +86,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload([
+            ->postJson('/api/v1/clients', $this->validPayload([
                 'document_type' => 'CNPJ',
                 'document_number' => '00.000.000/0000-00',
             ]))
@@ -95,13 +95,13 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', [])
+            ->postJson('/api/v1/clients', [])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['company_name', 'document_type', 'document_number', 'email']);
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload(['email' => 'email-invalido']))
+            ->postJson('/api/v1/clients', $this->validPayload(['email' => 'email-invalido']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('email');
     }
@@ -112,7 +112,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload([
+            ->postJson('/api/v1/clients', $this->validPayload([
                 'email' => 'contato@cliente.test',
             ]))
             ->assertCreated();
@@ -122,7 +122,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload([
+            ->postJson('/api/v1/clients', $this->validPayload([
                 'email' => 'outro@cliente.test',
             ]))
             ->assertUnprocessable()
@@ -130,7 +130,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload([
+            ->postJson('/api/v1/clients', $this->validPayload([
                 'document_type' => 'CNPJ',
                 'document_number' => '11.222.333/0001-81',
                 'email' => 'contato@cliente.test',
@@ -144,36 +144,36 @@ class ClientManagementTest extends TestCase
         $developer = $this->createUser('desenvolvedor');
         $manager = $this->createUser('gerente');
 
-        $this->getJson('/v1/clients')->assertUnauthorized();
+        $this->getJson('/api/v1/clients')->assertUnauthorized();
 
         $this
             ->actingAs($developer, 'sanctum')
-            ->getJson('/v1/clients')
+            ->getJson('/api/v1/clients')
             ->assertForbidden();
 
         $this
             ->actingAs($manager, 'sanctum')
-            ->getJson('/v1/clients')
+            ->getJson('/api/v1/clients')
             ->assertOk();
 
         $this
             ->actingAs($developer, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload())
+            ->postJson('/api/v1/clients', $this->validPayload())
             ->assertForbidden();
 
         $this
             ->actingAs($developer, 'sanctum')
-            ->patchJson("/v1/clients/{$client->id}", ['company_name' => 'Sem Permissao'])
+            ->patchJson("/api/v1/clients/{$client->id}", ['company_name' => 'Sem Permissao'])
             ->assertForbidden();
 
         $this
             ->actingAs($manager, 'sanctum')
-            ->patchJson("/v1/clients/{$client->id}/status", ['status' => 'INATIVO'])
+            ->patchJson("/api/v1/clients/{$client->id}/status", ['status' => 'INATIVO'])
             ->assertForbidden();
 
         $this
             ->actingAs($developer, 'sanctum')
-            ->deleteJson("/v1/clients/{$client->id}")
+            ->deleteJson("/api/v1/clients/{$client->id}")
             ->assertForbidden();
     }
 
@@ -184,7 +184,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/clients/{$client->id}", [
+            ->patchJson("/api/v1/clients/{$client->id}", [
                 'company_name' => 'Cliente Atualizado',
                 'document_type' => 'CPF',
                 'document_number' => '529.982.247-25',
@@ -196,7 +196,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/clients/{$client->id}", [
+            ->patchJson("/api/v1/clients/{$client->id}", [
                 'company_name' => 'Cliente Atualizado',
                 'document_type' => 'CPF',
                 'document_number' => '529.982.247-25',
@@ -220,14 +220,14 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/clients/{$client->id}/status", ['status' => 'INATIVO'])
+            ->patchJson("/api/v1/clients/{$client->id}/status", ['status' => 'INATIVO'])
             ->assertOk()
             ->assertJsonPath('data.status.slug', 'INATIVO')
             ->assertJsonPath('data.status.entity_type', 'CLIENT');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/clients/{$client->id}/status", ['status' => 'ATIVO'])
+            ->patchJson("/api/v1/clients/{$client->id}/status", ['status' => 'ATIVO'])
             ->assertOk()
             ->assertJsonPath('data.status.slug', 'ATIVO');
 
@@ -241,7 +241,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->deleteJson("/v1/clients/{$client->id}")
+            ->deleteJson("/api/v1/clients/{$client->id}")
             ->assertNoContent();
 
         $this->assertSoftDeleted('clients', ['id' => $client->id]);
@@ -249,7 +249,7 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/clients')
+            ->getJson('/api/v1/clients')
             ->assertOk()
             ->assertJsonMissing(['company_name' => $client->company_name]);
 
@@ -274,20 +274,20 @@ class ClientManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/clients?search=Alpha&per_page=5&sort=registered_at&direction=desc')
+            ->getJson('/api/v1/clients?search=Alpha&per_page=5&sort=registered_at&direction=desc')
             ->assertOk()
             ->assertJsonPath('meta.per_page', 5)
             ->assertJsonPath('data.0.id', $active->id);
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/clients?search=11222333')
+            ->getJson('/api/v1/clients?search=11222333')
             ->assertOk()
             ->assertJsonPath('data.0.id', $inactive->id);
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/clients?status=INATIVO')
+            ->getJson('/api/v1/clients?status=INATIVO')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.status.slug', 'INATIVO');
@@ -299,7 +299,7 @@ class ClientManagementTest extends TestCase
 
         $response = $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/clients', $this->validPayload())
+            ->postJson('/api/v1/clients', $this->validPayload())
             ->assertCreated();
 
         $this->assertDatabaseHas('clients', [

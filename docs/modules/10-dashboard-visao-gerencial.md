@@ -24,7 +24,7 @@ Tarefas de iterações anteriores participam dos indicadores e da distribuição
 
 ## API e permissões
 
-`GET /v1/dashboard` usa a proteção Sanctum e as regras vigentes de conta ativa e troca de senha. A página e a API exigem `dashboard.view`. Sem essa permissão, o menu oculta o Dashboard e a API retorna `403`. O login direciona o usuário para outro módulo autorizado quando disponível. Com acesso ao Dashboard, o endpoint retorna `data` com as seções autorizadas. Um perfil sem as permissões de conteúdo abaixo recebe `{"data":{}}`.
+`GET /api/v1/dashboard` usa a proteção Sanctum e as regras vigentes de conta ativa e troca de senha. A página e a API exigem `dashboard.view`. Sem essa permissão, o menu oculta o Dashboard e a API retorna `403`. O login direciona o usuário para outro módulo autorizado quando disponível. Com acesso ao Dashboard, o endpoint retorna `data` com as seções autorizadas. Um perfil sem as permissões de conteúdo abaixo recebe `{"data":{}}`.
 
 | Permissão | Conteúdo |
 | --- | --- |

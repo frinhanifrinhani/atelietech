@@ -137,19 +137,19 @@ Arquivos alterados:
 Rotas sob `v1`:
 
 ```http
-GET    /v1/tasks/{task}/subtasks
-POST   /v1/tasks/{task}/subtasks
-GET    /v1/subtasks/{subtask}
-PUT    /v1/subtasks/{subtask}
-PATCH  /v1/subtasks/{subtask}
-DELETE /v1/subtasks/{subtask}
-POST   /v1/subtasks/{subtask}/complete
-POST   /v1/subtasks/{subtask}/cancel
-POST   /v1/subtasks/{subtask}/reopen
-PUT    /v1/subtasks/{subtask}/responsible
-DELETE /v1/subtasks/{subtask}/responsible
-POST   /v1/subtasks/{subtask}/collaborators
-DELETE /v1/subtasks/{subtask}/collaborators/{user}
+GET    /api/v1/tasks/{task}/subtasks
+POST   /api/v1/tasks/{task}/subtasks
+GET    /api/v1/subtasks/{subtask}
+PUT    /api/v1/subtasks/{subtask}
+PATCH  /api/v1/subtasks/{subtask}
+DELETE /api/v1/subtasks/{subtask}
+POST   /api/v1/subtasks/{subtask}/complete
+POST   /api/v1/subtasks/{subtask}/cancel
+POST   /api/v1/subtasks/{subtask}/reopen
+PUT    /api/v1/subtasks/{subtask}/responsible
+DELETE /api/v1/subtasks/{subtask}/responsible
+POST   /api/v1/subtasks/{subtask}/collaborators
+DELETE /api/v1/subtasks/{subtask}/collaborators/{user}
 ```
 
 A listagem principal ocorre no contexto da Tarefa. O filtro opcional `status` usa slug `PENDENTE`, `CONCLUIDA` ou `CANCELADA`.

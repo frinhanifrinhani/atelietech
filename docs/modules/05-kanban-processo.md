@@ -34,7 +34,7 @@ Cada card corresponde a um Projeto real, identificado por `projects.id` e posici
 Endpoint especifico de leitura criado para evitar adaptar a listagem paginada tradicional:
 
 ```http
-GET /v1/projects/kanban
+GET /api/v1/projects/kanban
 ```
 
 Permissao exigida:
@@ -94,13 +94,13 @@ O frontend usa drag-and-drop nativo do navegador, sem dependencia adicional.
 Fluxo:
 
 ```text
-arrastar card -> soltar em coluna -> POST /v1/projects/{project}/move -> atualizar card com resposta do backend
+arrastar card -> soltar em coluna -> POST /api/v1/projects/{project}/move -> atualizar card com resposta do backend
 ```
 
 A operacao de movimentacao reutilizada e:
 
 ```http
-POST /v1/projects/{project}/move
+POST /api/v1/projects/{project}/move
 ```
 
 Permissao exigida para mover:

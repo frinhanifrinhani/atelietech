@@ -182,13 +182,13 @@ Rule criada:
 Rotas implementadas sob o prefixo real da aplicacao, `v1`:
 
 ```http
-GET    /v1/clients
-POST   /v1/clients
-GET    /v1/clients/{client}
-PUT    /v1/clients/{client}
-PATCH  /v1/clients/{client}
-PATCH  /v1/clients/{client}/status
-DELETE /v1/clients/{client}
+GET    /api/v1/clients
+POST   /api/v1/clients
+GET    /api/v1/clients/{client}
+PUT    /api/v1/clients/{client}
+PATCH  /api/v1/clients/{client}
+PATCH  /api/v1/clients/{client}/status
+DELETE /api/v1/clients/{client}
 ```
 
 Permissoes:
@@ -238,7 +238,7 @@ Atualizacao:
 
 Status:
 
-- `PATCH /v1/clients/{client}/status` aceita `ATIVO` ou `INATIVO`;
+- `PATCH /api/v1/clients/{client}/status` aceita `ATIVO` ou `INATIVO`;
 - resolve status por `entity_type + slug`.
 
 Exclusao:

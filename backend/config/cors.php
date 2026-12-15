@@ -8,7 +8,7 @@ $localOrigins = env('APP_ENV', 'production') === 'local' ? [
 ] : [];
 
 return [
-    'paths' => ['v1/*'],
+    'paths' => ['api/v1', 'api/v1/*'],
 
     'allowed_methods' => ['*'],
 

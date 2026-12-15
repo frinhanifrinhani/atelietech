@@ -104,11 +104,11 @@ Controller -> Service -> Repository -> Model
 Rotas sob `v1`:
 
 ```http
-GET    /v1/tasks/{task}/attachments
-POST   /v1/tasks/{task}/attachments
-GET    /v1/attachments/{attachment}
-GET    /v1/attachments/{attachment}/download
-DELETE /v1/attachments/{attachment}
+GET    /api/v1/tasks/{task}/attachments
+POST   /api/v1/tasks/{task}/attachments
+GET    /api/v1/attachments/{attachment}
+GET    /api/v1/attachments/{attachment}/download
+DELETE /api/v1/attachments/{attachment}
 ```
 
 Permissoes:
@@ -144,8 +144,8 @@ nao ha tarefa temporaria, ID artificial, registro orfao ou DELETE para remover u
 Validacao de extensao/tamanho e compartilhada com o upload da tarefa existente em
 `src/utils/attachmentUtils.js`. O backend continua sendo a autoridade de validacao.
 
-`ProjectDetailView.vue` orquestra POST `/v1/tasks` e, apos receber `task.id`, executa
-sequencialmente um POST `/v1/tasks/{task.id}/attachments` por arquivo via FormData.
+`ProjectDetailView.vue` orquestra POST `/api/v1/tasks` e, apos receber `task.id`, executa
+sequencialmente um POST `/api/v1/tasks/{task.id}/attachments` por arquivo via FormData.
 Zero arquivos e permitido. Falha da tarefa preserva formulario e selecao, sem iniciar uploads.
 Falha de um upload nao interrompe os demais nem desfaz a tarefa ou anexos enviados.
 Ao terminar, a modal fecha, o Kanban/lista atualiza e o feedback identifica arquivos com falha.

@@ -146,7 +146,7 @@ sort_order, id
 Endpoint de reordenacao:
 
 ```http
-PUT /v1/task-workflow-stages/reorder
+PUT /api/v1/task-workflow-stages/reorder
 ```
 
 Payload:
@@ -172,7 +172,7 @@ Validacoes:
 Endpoint:
 
 ```http
-PATCH /v1/task-workflow-stages/{taskWorkflowStage}/status
+PATCH /api/v1/task-workflow-stages/{taskWorkflowStage}/status
 ```
 
 Payload:
@@ -226,14 +226,14 @@ Arquivos alterados:
 Rotas sob `v1`:
 
 ```http
-GET    /v1/task-workflow-stages
-GET    /v1/task-workflow-stages/final-statuses
-POST   /v1/task-workflow-stages
-GET    /v1/task-workflow-stages/{taskWorkflowStage}
-PUT    /v1/task-workflow-stages/{taskWorkflowStage}
-PATCH  /v1/task-workflow-stages/{taskWorkflowStage}
-PUT    /v1/task-workflow-stages/reorder
-PATCH  /v1/task-workflow-stages/{taskWorkflowStage}/status
+GET    /api/v1/task-workflow-stages
+GET    /api/v1/task-workflow-stages/final-statuses
+POST   /api/v1/task-workflow-stages
+GET    /api/v1/task-workflow-stages/{taskWorkflowStage}
+PUT    /api/v1/task-workflow-stages/{taskWorkflowStage}
+PATCH  /api/v1/task-workflow-stages/{taskWorkflowStage}
+PUT    /api/v1/task-workflow-stages/reorder
+PATCH  /api/v1/task-workflow-stages/{taskWorkflowStage}/status
 ```
 
 Permissoes:

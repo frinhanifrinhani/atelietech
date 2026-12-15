@@ -94,14 +94,14 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/process-stages')
+            ->getJson('/api/v1/process-stages')
             ->assertOk()
             ->assertJsonCount(7, 'data')
             ->assertJsonPath('data.0.name', 'Planejamento');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->getJson('/v1/process-stages?is_active=false')
+            ->getJson('/api/v1/process-stages?is_active=false')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.name', 'Design');
@@ -113,7 +113,7 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/process-stages', [
+            ->postJson('/api/v1/process-stages', [
                 'name' => 'Homologação',
                 'description' => 'Etapa destinada à homologação do sistema.',
                 'require_completed_tasks' => true,
@@ -124,7 +124,7 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/process-stages', [
+            ->postJson('/api/v1/process-stages', [
                 'name' => 'Homologação',
                 'description' => 'Etapa destinada à homologação do sistema.',
                 'require_completed_tasks' => true,
@@ -150,27 +150,27 @@ class ProcessStageManagementTest extends TestCase
         $admin = $this->createUser('administrador-geral');
         $stage = ProcessStage::query()->firstOrFail();
 
-        $this->getJson('/v1/process-stages')->assertUnauthorized();
+        $this->getJson('/api/v1/process-stages')->assertUnauthorized();
 
         $this
             ->actingAs($developer, 'sanctum')
-            ->getJson('/v1/process-stages')
+            ->getJson('/api/v1/process-stages')
             ->assertForbidden();
 
         $this
             ->actingAs($developer, 'sanctum')
-            ->postJson('/v1/process-stages', ['name' => 'Sem Permissao'])
+            ->postJson('/api/v1/process-stages', ['name' => 'Sem Permissao'])
             ->assertForbidden();
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/process-stages', [])
+            ->postJson('/api/v1/process-stages', [])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('name');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->postJson('/v1/process-stages', ['name' => $stage->name])
+            ->postJson('/api/v1/process-stages', ['name' => $stage->name])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('name');
     }
@@ -182,7 +182,7 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}", [
+            ->patchJson("/api/v1/process-stages/{$stage->id}", [
                 'name' => 'Design de Solução',
                 'description' => 'Nova descricao.',
                 'require_completed_tasks' => true,
@@ -194,7 +194,7 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}", [
+            ->patchJson("/api/v1/process-stages/{$stage->id}", [
                 'name' => 'Design de Solução',
                 'description' => 'Nova descricao.',
                 'require_completed_tasks' => true,
@@ -220,7 +220,7 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/process-stages/reorder', ['stages' => $reversed])
+            ->putJson('/api/v1/process-stages/reorder', ['stages' => $reversed])
             ->assertOk()
             ->assertJsonPath('data.0.id', $reversed[0])
             ->assertJsonPath('data.0.sort_order', 1)
@@ -241,19 +241,19 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/process-stages/reorder', ['stages' => [$ids[0], $ids[0]]])
+            ->putJson('/api/v1/process-stages/reorder', ['stages' => [$ids[0], $ids[0]]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('stages.1');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/process-stages/reorder', ['stages' => [$ids[0], 999999]])
+            ->putJson('/api/v1/process-stages/reorder', ['stages' => [$ids[0], 999999]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('stages.1');
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->putJson('/v1/process-stages/reorder', ['stages' => array_slice($ids, 0, 3)])
+            ->putJson('/api/v1/process-stages/reorder', ['stages' => array_slice($ids, 0, 3)])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('stages');
     }
@@ -265,13 +265,13 @@ class ProcessStageManagementTest extends TestCase
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/process-stages/{$stage->id}/status", ['is_active' => false])
             ->assertOk()
             ->assertJsonPath('data.is_active', false);
 
         $this
             ->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}/status", ['is_active' => true])
+            ->patchJson("/api/v1/process-stages/{$stage->id}/status", ['is_active' => true])
             ->assertOk()
             ->assertJsonPath('data.is_active', true);
 
@@ -300,14 +300,14 @@ class ProcessStageManagementTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/process-stages/{$stage->id}/status", ['is_active' => false])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('is_active');
 
         $project->update(['current_process_stage_id' => $nextStage->id]);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/process-stages/{$stage->id}/status", ['is_active' => false])
             ->assertOk()
             ->assertJsonPath('data.is_active', false);
     }
@@ -316,24 +316,24 @@ class ProcessStageManagementTest extends TestCase
         $stage = ProcessStage::query()->firstOrFail();
 
         $this->actingAs($this->createUserWithPermission('process_stages.view'), 'sanctum')
-            ->getJson('/v1/process-stages')
+            ->getJson('/api/v1/process-stages')
             ->assertOk();
 
         $this->actingAs($this->createUserWithPermission('process_stages.create'), 'sanctum')
-            ->postJson('/v1/process-stages', ['name' => 'Homologação'])
+            ->postJson('/api/v1/process-stages', ['name' => 'Homologação'])
             ->assertCreated();
 
         $this->actingAs($this->createUserWithPermission('process_stages.update'), 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}", ['description' => 'Atualizada.'])
+            ->patchJson("/api/v1/process-stages/{$stage->id}", ['description' => 'Atualizada.'])
             ->assertOk();
 
         $ids = ProcessStage::query()->orderBy('sort_order')->orderBy('id')->pluck('id')->all();
         $this->actingAs($this->createUserWithPermission('process_stages.reorder'), 'sanctum')
-            ->putJson('/v1/process-stages/reorder', ['stages' => $ids])
+            ->putJson('/api/v1/process-stages/reorder', ['stages' => $ids])
             ->assertOk();
 
         $this->actingAs($this->createUserWithPermission('process_stages.inactivate'), 'sanctum')
-            ->patchJson("/v1/process-stages/{$stage->id}/status", ['is_active' => false])
+            ->patchJson("/api/v1/process-stages/{$stage->id}/status", ['is_active' => false])
             ->assertOk();
     }
 

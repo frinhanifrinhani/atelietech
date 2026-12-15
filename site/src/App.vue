@@ -147,7 +147,7 @@ import { ref } from 'vue'
 import hubDashboard from './assets/atelie-hub-dashboard.jpg'
 
 const apiHost = (import.meta.env.VITE_API_HOST ?? '').trim().replace(/\/+$/, '')
-const contactUrl = `${apiHost}/v1/contact/whatsapp`
+const contactUrl = `${apiHost}/api/v1/contact/whatsapp`
 const contactError = ref('')
 const contactPending = ref(false)
 
