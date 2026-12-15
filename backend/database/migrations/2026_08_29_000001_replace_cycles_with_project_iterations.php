@@ -58,7 +58,7 @@ return new class extends Migration
             $table->timestampTz('moved_at');
             $table->timestampTz('created_at')->useCurrent();
 
-            $table->index(['project_id', 'iteration_number', 'moved_at']);
+            $table->index(['project_id', 'iteration_number', 'moved_at'], 'psm_project_iteration_moved_index');
             $table->index('to_process_stage_id');
             $table->index('moved_by_user_id');
         });
