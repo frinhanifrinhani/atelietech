@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         apiPrefix: 'api/v1',
+        then: function (): void {
+            \Illuminate\Support\Facades\Route::middleware('api')->prefix('v1')->group(base_path('routes/api.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
@@ -22,6 +25,6 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/v1', 'api/v1/*') || $request->expectsJson(),
+            fn (Request $request) => $request->is('api/v1', 'api/v1/*', 'v1', 'v1/*') || $request->expectsJson(),
         );
     })->create();
