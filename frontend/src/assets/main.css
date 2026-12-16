@@ -238,7 +238,16 @@ a {
 .app-main {
   min-width: 0;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
+}
+
+.app-footer {
+  padding: 12px 28px;
+  border-top: 1px solid var(--app-border-soft);
+  background: var(--app-surface);
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .app-header {

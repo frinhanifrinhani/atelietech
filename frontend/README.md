@@ -10,3 +10,5 @@ Interface operacional em Vue 3, Vue Router, Pinia, Axios e Bootstrap 5. Use Node
 A API deve incluir a origem do frontend em `FRONTEND_URL`. Veja o [guia de implantação](../docs/deploy/guia-implantacao.md) e a [documentação dos módulos](../docs/modules).
 
 Para publicar em /hub/, defina `VITE_BASE_PATH=/hub/` antes de gerar o build. Para publicar na raiz de um subdomínio, use `VITE_BASE_PATH=/`. Após alterar essa variável, gere o build novamente.
+
+O rodapé mostra a tag Git do commit ou, na ausência de tag, a branch, e a data do último commit. No build, `VITE_APP_VERSION` e `VITE_APP_UPDATED_AT` (data ISO 8601) permitem substituir esses valores. A data é apresentada no fuso de São Paulo.

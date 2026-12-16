@@ -10,6 +10,8 @@ const router = useRouter()
 
 const userName = computed(() => auth.user?.name || 'Usuario')
 const roleName = computed(() => auth.role?.name || 'Perfil nao informado')
+const appVersion = __APP_VERSION__
+const appUpdatedAt = __APP_UPDATED_AT__
 
 async function logout() {
   await auth.logout()
@@ -111,6 +113,9 @@ async function logout() {
         </div>
         <RouterView />
       </main>
+      <footer class="app-footer">
+        Versão: {{ appVersion }}<template v-if="appUpdatedAt"> | Atualização: {{ appUpdatedAt }}</template>
+      </footer>
     </div>
   </div>
 </template>
