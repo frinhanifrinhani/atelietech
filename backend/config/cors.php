@@ -8,13 +8,15 @@ $localOrigins = env('APP_ENV', 'production') === 'local' ? [
 ] : [];
 
 return [
-    'paths' => ['api/v1', 'api/v1/*'],
+    'paths' => ['api/v1', 'api/v1/*', 'v1', 'v1/*'],
 
     'allowed_methods' => ['*'],
 
     'allowed_origins' => array_values(array_filter([
         env('PUBLIC_SITE_ORIGIN'),
         env('FRONTEND_URL'),
+        'https://atelietech.online',
+        'https://www.atelietech.online',
         ...$localOrigins,
     ])),
 
