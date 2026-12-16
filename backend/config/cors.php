@@ -15,6 +15,8 @@ return [
     'allowed_origins' => array_values(array_filter([
         env('PUBLIC_SITE_ORIGIN'),
         env('FRONTEND_URL'),
+        'https://atelietech.com.br',
+        'https://www.atelietech.com.br',
         'https://atelietech.online',
         'https://www.atelietech.online',
         ...$localOrigins,
