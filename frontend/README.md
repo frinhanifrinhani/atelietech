@@ -8,3 +8,5 @@ Interface operacional em Vue 3, Vue Router, Pinia, Axios e Bootstrap 5. Use Node
 4. Use `npm test` para rodar a suíte e `npm run build` para gerar `dist`.
 
 A API deve incluir a origem do frontend em `FRONTEND_URL`. Veja o [guia de implantação](../docs/deploy/guia-implantacao.md) e a [documentação dos módulos](../docs/modules).
+
+Para publicar em /hub/, defina `VITE_BASE_PATH=/hub/` antes de gerar o build. Para publicar na raiz de um subdomínio, use `VITE_BASE_PATH=/`. Após alterar essa variável, gere o build novamente.
