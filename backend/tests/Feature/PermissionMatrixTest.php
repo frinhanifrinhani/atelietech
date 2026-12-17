@@ -43,6 +43,7 @@ class PermissionMatrixTest extends TestCase
                 'clients.update',
                 'clients.delete',
                 'projects.view',
+                'projects.participants',
                 'projects.create',
                 'projects.update',
                 'projects.delete',
@@ -55,6 +56,7 @@ class PermissionMatrixTest extends TestCase
             ],
             'product-owner' => [
                 'projects.view',
+                'projects.participants',
                 'projects.create',
                 'projects.update',
                 'projects.delete',
@@ -67,6 +69,7 @@ class PermissionMatrixTest extends TestCase
             ],
             'scrum-master' => [
                 'projects.view',
+                'projects.participants',
                 'projects.move',
                 'tasks.view',
                 'tasks.assign',
@@ -74,6 +77,7 @@ class PermissionMatrixTest extends TestCase
             ],
             'desenvolvedor' => [
                 'projects.view',
+                'projects.participants',
                 'tasks.view',
                 'tasks.move',
                 'subtasks.view',

@@ -100,8 +100,8 @@ class DashboardTest extends TestCase
         $this->actAsRole('desenvolvedor')->getJson('/api/v1/dashboard')->assertOk()
             ->assertJsonMissingPath('data.clients')
             ->assertJsonMissingPath('data.projects.recent.0.client')
-            ->assertJsonPath('data.projects.recent.0.id', $project->id)
-            ->assertJsonPath('data.tasks.open', 2);
+            ->assertJsonCount(0, 'data.projects.recent')
+            ->assertJsonPath('data.tasks.open', 0);
     }
 
     private function actAsRole(string $slug): self

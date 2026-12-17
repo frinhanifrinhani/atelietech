@@ -30,6 +30,11 @@ class Project extends Model
         ];
     }
 
+    public function participants(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_participants')->withTimestamps();
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);

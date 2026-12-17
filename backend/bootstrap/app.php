@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
+            'project.access' => \App\Http\Middleware\EnsureProjectAccess::class,
             'permission' => \App\Http\Middleware\EnsureUserHasPermission::class,
         ]);
     })

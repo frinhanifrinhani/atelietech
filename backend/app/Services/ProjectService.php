@@ -75,6 +75,10 @@ class ProjectService
                 'description' => $data['description'] ?? null,
             ]);
 
+            if ($user) {
+                $project->participants()->syncWithoutDetaching([$user->id]);
+            }
+
             $movement = $this->movements->create([
                 'project_id' => $project->id,
                 'iteration_number' => $project->iteration_number,
