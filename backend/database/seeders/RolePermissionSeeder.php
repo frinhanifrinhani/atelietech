@@ -21,6 +21,7 @@ class RolePermissionSeeder extends Seeder
         'dashboard.view',
         'kanban.view',
         'users.view',
+        'users.projects',
         'users.create',
         'users.update',
         'users.activate',

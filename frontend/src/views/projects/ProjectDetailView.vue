@@ -1104,6 +1104,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
       <div>
         <div class="d-flex flex-wrap align-items-center gap-2">
           <StatusBadge :active="isActive" :label="statusLabel" />
+          <span class="text-muted-strong">Cliente:</span>
           <RouterLink
             v-if="auth.hasPermission('clients.view') && project.client"
             class="table-primary-link"

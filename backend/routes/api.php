@@ -44,6 +44,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
 
         Route::get('users', [UserController::class, 'index'])->middleware('permission:users.view');
         Route::post('users', [UserController::class, 'store'])->middleware('permission:users.create');
+        Route::get('users/{user}/projects', [\App\Http\Controllers\Api\UserProjectController::class, 'index'])->middleware(['permission:users.view', 'permission:users.projects']);
+        Route::post('users/{user}/projects', [\App\Http\Controllers\Api\UserProjectController::class, 'store'])->middleware(['permission:users.view', 'permission:users.projects']);
+        Route::delete('users/{user}/projects/{project}', [\App\Http\Controllers\Api\UserProjectController::class, 'destroy'])->middleware(['permission:users.view', 'permission:users.projects']);
         Route::get('users/{user}', [UserController::class, 'show'])->middleware('permission:users.view');
         Route::match(['put', 'patch'], 'users/{user}', [UserController::class, 'update'])->middleware('permission:users.update');
         Route::patch('users/{user}/status', [UserController::class, 'status'])->middleware('permission:users.activate');

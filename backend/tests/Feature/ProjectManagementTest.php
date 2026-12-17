@@ -587,6 +587,18 @@ class ProjectManagementTest extends TestCase
         $this->getJson("/api/v1/projects/{$visible->id}/participants")->assertForbidden();
     }
 
+    public function test_user_project_management_requires_permission_and_can_link_and_unlink(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $target = $this->createUser('desenvolvedor');
+        $other = $this->createUser('gerente');
+        $project = $this->createProject();
+        $this->actingAs($other, 'sanctum')->getJson("/api/v1/users/{$target->id}/projects")->assertForbidden();
+        $this->actingAs($admin, 'sanctum')->postJson("/api/v1/users/{$target->id}/projects", ['project_ids' => [$project->id]])->assertOk()->assertJsonPath('data.0.linked', true);
+        $this->assertDatabaseHas('project_participants', ['project_id' => $project->id, 'user_id' => $target->id]);
+        $this->deleteJson("/api/v1/users/{$target->id}/projects/{$project->id}")->assertOk()->assertJsonPath('data.0.linked', false);
+        $this->assertDatabaseMissing('project_participants', ['project_id' => $project->id, 'user_id' => $target->id]);
+    }
     private function validPayload(array $overrides = []): array
     {
         return array_merge([
