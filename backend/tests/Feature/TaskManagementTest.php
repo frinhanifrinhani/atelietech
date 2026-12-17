@@ -270,6 +270,7 @@ class TaskManagementTest extends TestCase
         $admin = $this->createUser('administrador-geral');
         $viewer = $this->createUserWithPermission('tasks.view');
         $project = $this->createProject();
+        $project->participants()->attach($viewer->id);
         $task = $this->createTask($project);
         $inactive = TaskWorkflowStage::query()->where('name', 'Teste')->firstOrFail();
         $inactive->update(['is_active' => false]);
@@ -568,7 +569,11 @@ class TaskManagementTest extends TestCase
         $permission = Permission::query()->where('slug', $permissionSlug)->firstOrFail();
         $role->permissions()->sync([$permission->id]);
 
-        return $this->createUser($role->slug);
+        $user = $this->createUser($role->slug);
+        foreach (Project::withoutGlobalScopes()->get() as $project) {
+            $project->participants()->syncWithoutDetaching([$user->id]);
+        }
+        return $user;
     }
 
     private function projectStatusId(string $slug): int

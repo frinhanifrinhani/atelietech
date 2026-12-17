@@ -338,7 +338,11 @@ class SubtaskManagementTest extends TestCase
         $permission = Permission::query()->where('slug', $permissionSlug)->firstOrFail();
         $role->permissions()->sync([$permission->id]);
 
-        return $this->createUser($role->slug);
+        $user = $this->createUser($role->slug);
+        foreach (Project::withoutGlobalScopes()->get() as $project) {
+            $project->participants()->syncWithoutDetaching([$user->id]);
+        }
+        return $user;
     }
 
     private function projectStatusId(string $slug): int

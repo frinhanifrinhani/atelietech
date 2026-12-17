@@ -35,7 +35,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::put('auth/change-password', [AuthController::class, 'changePassword']);
 
-    Route::middleware('password.changed')->group(function (): void {
+    Route::middleware(['password.changed', 'project.access'])->group(function (): void {
         Route::post('auth/profile/avatar', [ProfileAvatarController::class, 'update'])->middleware('throttle:10,1');
         Route::get('dashboard', DashboardController::class)->middleware('permission:dashboard.view');
         Route::get('role-permissions', [RolePermissionController::class, 'index']);
@@ -59,6 +59,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::get('projects/kanban', [ProjectController::class, 'kanban'])->middleware(['permission:projects.view', 'permission:kanban.view']);
         Route::get('projects/{project}/tasks/kanban', [TaskController::class, 'kanban'])->middleware('permission:tasks.view');
         Route::post('projects', [ProjectController::class, 'store'])->middleware('permission:projects.create');
+        Route::get('projects/{project}/participants', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'index'])->middleware(['permission:projects.view', 'permission:projects.participants']);
+        Route::get('projects/{project}/participant-candidates', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'candidates'])->middleware(['permission:projects.create', 'permission:projects.participants']);
+        Route::post('projects/{project}/participants', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'store'])->middleware(['permission:projects.create', 'permission:projects.participants']);
+        Route::delete('projects/{project}/participants/{user}', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'destroy'])->middleware(['permission:projects.create', 'permission:projects.participants']);
         Route::get('projects/{project}', [ProjectController::class, 'show'])->middleware('permission:projects.view');
         Route::match(['put', 'patch'], 'projects/{project}', [ProjectController::class, 'update'])->middleware('permission:projects.update');
         Route::patch('projects/{project}/status', [ProjectController::class, 'status'])->middleware('permission:projects.inactivate');
