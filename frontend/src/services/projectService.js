@@ -55,6 +55,11 @@ export async function listProjectMovements(id) {
   return data
 }
 
+export async function listProjectParticipants(id) { return (await api.get(`/projects/${id}/participants`)).data.data }
+export async function listProjectParticipantCandidates(id) { return (await api.get(`/projects/${id}/participant-candidates`)).data.data }
+export async function addProjectParticipant(id, userIds) { return (await api.post(`/projects/${id}/participants`, { user_ids: userIds })).data.data }
+export async function removeProjectParticipant(id, userId) { return (await api.delete(`/projects/${id}/participants/${userId}`)).data.data }
+
 export async function deleteProject(id) {
   await api.delete(`/projects/${id}`)
 }

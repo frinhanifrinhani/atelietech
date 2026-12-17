@@ -21,6 +21,7 @@ class RolePermissionSeeder extends Seeder
         'dashboard.view',
         'kanban.view',
         'users.view',
+        'users.projects',
         'users.create',
         'users.update',
         'users.activate',
@@ -30,6 +31,7 @@ class RolePermissionSeeder extends Seeder
         'clients.inactivate',
         'clients.delete',
         'projects.view',
+            'projects.participants',
         'projects.create',
         'projects.update',
         'projects.move',
@@ -71,6 +73,7 @@ class RolePermissionSeeder extends Seeder
             'clients.update',
             'clients.delete',
             'projects.view',
+            'projects.participants',
             'projects.create',
             'projects.update',
             'projects.delete',
@@ -83,6 +86,7 @@ class RolePermissionSeeder extends Seeder
         ],
         'product-owner' => [
             'projects.view',
+            'projects.participants',
             'projects.create',
             'projects.update',
             'projects.delete',
@@ -95,6 +99,7 @@ class RolePermissionSeeder extends Seeder
         ],
         'scrum-master' => [
             'projects.view',
+            'projects.participants',
             'projects.move',
             'tasks.view',
             'tasks.assign',
@@ -102,6 +107,7 @@ class RolePermissionSeeder extends Seeder
         ],
         'desenvolvedor' => [
             'projects.view',
+            'projects.participants',
             'tasks.view',
             'tasks.move',
             'subtasks.view',

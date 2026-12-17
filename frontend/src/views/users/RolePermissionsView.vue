@@ -10,6 +10,7 @@ const groupNames = {
   task_workflow_stages: 'Fluxo das tarefas', attachments: 'Anexos',
 }
 const actionNames = {
+  participants: 'Acessar participantes do projeto', projects: 'Gerenciar projetos do usuário',
   view: 'Visualizar', create: 'Criar', update: 'Editar', activate: 'Alterar situação',
   inactivate: 'Inativar', delete: 'Excluir', move: 'Mover', start_iteration: 'Iniciar iteração',
   complete: 'Concluir', cancel: 'Cancelar', reorder: 'Reordenar', assign: 'Atribuir', upload: 'Enviar',

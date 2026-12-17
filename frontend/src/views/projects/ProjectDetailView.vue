@@ -20,6 +20,10 @@ import {
 import { extractErrorMessage, extractValidationErrors } from '@/services/api'
 import { listProcessStages } from '@/services/processStageService'
 import {
+  addProjectParticipant,
+  listProjectParticipants,
+  listProjectParticipantCandidates,
+  removeProjectParticipant,
   cancelProject,
   completeProject,
   deleteProject,
@@ -61,6 +65,41 @@ import { validateAttachment } from '@/utils/attachmentUtils'
 const auth = useAuthStore()
 const route = useRoute()
 
+const participants = ref([])
+const participantCandidates = ref([])
+const participantQuery = ref('')
+const selectedParticipantIds = ref([])
+const selectedParticipants = computed(() => participantCandidates.value.filter(user => selectedParticipantIds.value.includes(user.id)))
+const participantError = ref('')
+const participantBusy = ref(false)
+const availableParticipants = computed(() => participantCandidates.value.filter(user => !participants.value.some(item => item.id === user.id)))
+async function loadParticipants() {
+  if (!auth.hasPermission('projects.participants')) return
+  try {
+    participants.value = await listProjectParticipants(project.value.id)
+    if (auth.hasPermission('projects.create')) participantCandidates.value = await listProjectParticipantCandidates(project.value.id)
+  } catch (error) { participantError.value = extractErrorMessage(error, 'Não foi possível carregar os participantes.') }
+}
+function selectParticipant() {
+  const selected = findUsersByAutocompleteList(participantQuery.value, availableParticipants.value)
+  if (selected.length) {
+    selectedParticipantIds.value = [...new Set([...selectedParticipantIds.value, ...selected.map(user => user.id)])]
+    participantQuery.value = ''
+  }
+}
+async function changeParticipant(userId, remove = false) {
+  if (!remove) {
+    selectParticipant()
+    if (!selectedParticipantIds.value.length) return
+  }
+  participantBusy.value = true
+  participantError.value = ''
+  try {
+    participants.value = remove ? await removeProjectParticipant(project.value.id, userId) : await addProjectParticipant(project.value.id, selectedParticipantIds.value)
+    if (!remove) { selectedParticipantIds.value = []; participantQuery.value = '' }
+  } catch (error) { participantError.value = extractErrorMessage(error, 'Não foi possível atualizar os participantes.') }
+  finally { participantBusy.value = false }
+}
 const project = ref(null)
 const stages = ref([])
 const movements = ref([])
@@ -978,7 +1017,7 @@ onMounted(async () => {
   }
 
   await loadProject()
-  await Promise.all([loadStages(), loadMovements(), loadUsers(), loadTasks()])
+  await Promise.all([loadStages(), loadMovements(), loadUsers(), loadTasks(), loadParticipants()])
   if (route.hash === '#tarefas') {
     await nextTick()
     taskSection.value?.focus({ preventScroll: true })
@@ -1065,6 +1104,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
       <div>
         <div class="d-flex flex-wrap align-items-center gap-2">
           <StatusBadge :active="isActive" :label="statusLabel" />
+          <span class="text-muted-strong">Cliente:</span>
           <RouterLink
             v-if="auth.hasPermission('clients.view') && project.client"
             class="table-primary-link"
@@ -1096,6 +1136,36 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
           <div>{{ project.description || 'Nao informado' }}</div>
         </div>
       </div>
+    </details>
+  </section>
+
+  <section v-if="project && !loading && auth.hasPermission('projects.participants')" class="panel mt-3">
+    <details class="project-metadata">
+    <summary>Participantes do projeto</summary>
+    <div class="px-4 pb-4">
+    <p class="text-muted-strong">Pessoas vinculadas a este projeto.</p>
+    <ErrorAlert v-if="participantError" :message="participantError" />
+    <ul v-if="participants.length" class="list-group mb-3">
+      <li v-for="person in participants" :key="person.id" class="list-group-item d-flex justify-content-between align-items-center gap-2">
+        <span>{{ person.name }} <small class="text-muted">{{ person.email }}</small></span>
+        <button v-if="auth.hasPermission('projects.create')" type="button" class="btn btn-outline-danger btn-sm" :disabled="participantBusy" @click="changeParticipant(person.id, true)">Remover</button>
+      </li>
+    </ul>
+    <p v-else>Nenhum participante vinculado.</p>
+    <form v-if="auth.hasPermission('projects.create')" class="d-flex flex-wrap gap-2" @submit.prevent="changeParticipant(null)">
+      <div class="task-assignment-field">
+        <label class="form-label" for="project-participant">Buscar participantes</label>
+        <div class="assignee-autocomplete">
+          <span v-for="person in selectedParticipants" :key="person.id" class="rule-badge">
+            {{ person.name }} <button type="button" class="btn btn-sm btn-link p-0 ms-2" :aria-label="'Remover ' + person.name" @click="selectedParticipantIds = selectedParticipantIds.filter(id => id !== person.id)">Remover</button>
+          </span>
+          <input id="project-participant" v-model="participantQuery" type="text" list="project-participant-options" placeholder="Informe um ou mais participantes" @input="selectParticipant" @change="selectParticipant" @blur="selectParticipant" @keydown.enter.prevent="selectParticipant" />
+        </div>
+        <datalist id="project-participant-options"><option v-for="person in availableParticipants.filter(user => !selectedParticipantIds.includes(user.id))" :key="person.id" :value="userOptionLabel(person)">{{ person.name }}</option></datalist>
+      </div>
+      <button class="btn btn-accent align-self-end" :disabled="participantBusy || !selectedParticipantIds.length">Adicionar participantes</button>
+    </form>
+    </div>
     </details>
   </section>
 

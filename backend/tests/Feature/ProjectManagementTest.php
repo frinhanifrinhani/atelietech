@@ -171,6 +171,7 @@ class ProjectManagementTest extends TestCase
         $manager = $this->createUser('gerente');
         $scrumMaster = $this->createUser('scrum-master');
         $destination = ProcessStage::query()->where('name', 'Diagnóstico')->firstOrFail();
+        $project->participants()->syncWithoutDetaching([$developer->id, $scrumMaster->id]);
 
         $this->getJson('/api/v1/projects')->assertUnauthorized();
 
@@ -560,6 +561,43 @@ class ProjectManagementTest extends TestCase
 
         $filteredByStage = collect($filtered)->keyBy('id');
         $this->assertSame([$inactive->id], collect($filteredByStage[$diagnosis->id]['projects'])->pluck('id')->all());
+    }
+    public function test_participant_membership_controls_project_visibility_and_management(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $developer = $this->createUser('desenvolvedor');
+        $secondDeveloper = $this->createUser('desenvolvedor');
+        $visible = $this->createProject(['name' => 'Projeto vinculado']);
+        $hidden = $this->createProject(['name' => 'Projeto privado']);
+
+        $this->actingAs($admin, 'sanctum')->postJson("/api/v1/projects/{$visible->id}/participants", ['user_ids' => [$developer->id, $secondDeveloper->id]])->assertOk()->assertJsonCount(2, 'data');
+        $this->actingAs($developer, 'sanctum')->getJson('/api/v1/projects')->assertOk()
+            ->assertJsonFragment(['name' => 'Projeto vinculado'])->assertJsonMissing(['name' => 'Projeto privado']);
+        $this->getJson("/api/v1/projects/{$visible->id}")->assertOk();
+        $this->getJson("/api/v1/projects/{$hidden->id}")->assertNotFound();
+        $this->getJson("/api/v1/projects/{$hidden->id}/tasks/kanban")->assertNotFound();
+        $this->postJson("/api/v1/projects/{$visible->id}/participants", ['user_id' => $developer->id])->assertForbidden();
+        $this->actingAs($admin, 'sanctum')->deleteJson("/api/v1/projects/{$visible->id}/participants/{$developer->id}")->assertOk();
+        $this->actingAs($developer, 'sanctum')->getJson("/api/v1/projects/{$visible->id}")->assertNotFound();
+        $permission = \App\Models\Permission::where('slug', 'projects.participants')->firstOrFail();
+        $developer->role->permissions()->detach($permission->id);
+        $developer->unsetRelation('role');
+        $this->actingAs($developer, 'sanctum')->getJson("/api/v1/projects/{$hidden->id}/participants")->assertNotFound();
+        $visible->participants()->attach($developer->id);
+        $this->getJson("/api/v1/projects/{$visible->id}/participants")->assertForbidden();
+    }
+
+    public function test_user_project_management_requires_permission_and_can_link_and_unlink(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $target = $this->createUser('desenvolvedor');
+        $other = $this->createUser('gerente');
+        $project = $this->createProject();
+        $this->actingAs($other, 'sanctum')->getJson("/api/v1/users/{$target->id}/projects")->assertForbidden();
+        $this->actingAs($admin, 'sanctum')->postJson("/api/v1/users/{$target->id}/projects", ['project_ids' => [$project->id]])->assertOk()->assertJsonPath('data.0.linked', true);
+        $this->assertDatabaseHas('project_participants', ['project_id' => $project->id, 'user_id' => $target->id]);
+        $this->deleteJson("/api/v1/users/{$target->id}/projects/{$project->id}")->assertOk()->assertJsonPath('data.0.linked', false);
+        $this->assertDatabaseMissing('project_participants', ['project_id' => $project->id, 'user_id' => $target->id]);
     }
     private function validPayload(array $overrides = []): array
     {

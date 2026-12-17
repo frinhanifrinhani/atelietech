@@ -167,6 +167,7 @@ class AttachmentManagementTest extends TestCase
     {
         $viewer = $this->createUserWithPermission('attachments.view');
         $task = $this->createTask($this->createProject());
+        $task->project->participants()->attach($viewer->id);
         $attachment = $this->createAttachment($task, ['original_name' => 'Relatorio final.pdf']);
 
         $this->actingAs($viewer, 'sanctum')
@@ -325,6 +326,10 @@ class AttachmentManagementTest extends TestCase
         $permission = Permission::query()->where('slug', $permissionSlug)->firstOrFail();
         $role->permissions()->sync([$permission->id]);
 
-        return $this->createUser($role->slug);
+        $user = $this->createUser($role->slug);
+        foreach (Project::withoutGlobalScopes()->get() as $project) {
+            $project->participants()->syncWithoutDetaching([$user->id]);
+        }
+        return $user;
     }
 }
