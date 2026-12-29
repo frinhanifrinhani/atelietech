@@ -12,7 +12,7 @@ import {
 } from '@/services/attachmentService'
 import { getProject, listProjectMovements, moveProject } from '@/services/projectService'
 import { listProcessStages } from '@/services/processStageService'
-import { listUsers } from '@/services/userService'
+import { listTaskAssignees } from '@/services/userService'
 import {
   addTaskCollaborator,
   assignTaskResponsible,
@@ -50,7 +50,7 @@ vi.mock('@/services/projectService', () => ({
 }))
 
 vi.mock('@/services/processStageService', () => ({ listProcessStages: vi.fn() }))
-vi.mock('@/services/userService', () => ({ listUsers: vi.fn() }))
+vi.mock('@/services/userService', () => ({ listTaskAssignees: vi.fn() }))
 vi.mock('@/services/attachmentService', () => ({
   ALLOWED_ATTACHMENT_EXTENSIONS: ['pdf', 'png'],
   MAX_ATTACHMENT_SIZE_BYTES: 10 * 1024 * 1024,
@@ -174,7 +174,7 @@ describe('ProjectDetailView tasks', () => {
     getProject.mockResolvedValue(projectPayload())
     listProjectMovements.mockResolvedValue({ data: [] })
     listProcessStages.mockResolvedValue({ data: [] })
-    listUsers.mockResolvedValue({ data: [{ id: 7, name: 'Dev', is_active: true }, { id: 8, name: 'PO', is_active: true }, { id: 9, name: 'QA', is_active: true }] })
+    listTaskAssignees.mockResolvedValue([{ id: 7, name: 'Dev', is_active: true }, { id: 8, name: 'PO', is_active: true }, { id: 9, name: 'QA', is_active: true }])
     listProjectTaskKanban.mockResolvedValue(kanbanPayload())
     listTaskAttachments.mockResolvedValue({ data: [{ id: 30, original_name: 'requisitos.pdf', size_formatted: '1.0 KB', uploaded_by: { id: 1, name: 'Admin' }, created_at: '2026-08-31T12:00:00Z' }] })
     uploadTaskAttachment.mockResolvedValue({ id: 31, original_name: 'layout.png' })
@@ -209,6 +209,20 @@ describe('ProjectDetailView tasks', () => {
     expect(wrapper.text()).toContain('Aberta')
     expect(wrapper.text()).toContain('Implementar endpoint')
     expect(listProjectTaskKanban).toHaveBeenCalledWith(10)
+  })
+
+  it('consulta responsáveis do projeto sem exigir permissão para administrar usuários', async () => {
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.create'])
+    await flushPromises()
+    expect(listTaskAssignees).toHaveBeenCalledWith(10)
+    await wrapper.findAll('button').find((button) => button.text().includes('Nova Tarefa')).trigger('click')
+    expect(document.body.textContent).toContain('Dev')
+  })
+
+  it('não consulta responsáveis quando não há permissão de atribuição ou criação', async () => {
+    mountView(['projects.view', 'tasks.view'])
+    await flushPromises()
+    expect(listTaskAssignees).not.toHaveBeenCalled()
   })
 
   it('cria tarefa a partir do projeto atual com atribuicoes no mesmo padrao visual do detalhe', async () => {

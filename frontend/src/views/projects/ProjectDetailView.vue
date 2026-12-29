@@ -57,7 +57,7 @@ import {
   reopenSubtask,
   updateSubtask,
 } from '@/services/subtaskService'
-import { listUsers } from '@/services/userService'
+import { listTaskAssignees } from '@/services/userService'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/dateUtils'
 import { validateAttachment } from '@/utils/attachmentUtils'
@@ -283,13 +283,12 @@ async function loadMovements() {
 }
 
 async function loadUsers() {
-  if (!auth.hasPermission('tasks.create') && !auth.hasPermission('tasks.assign')) {
+  if (!project.value || !['tasks.create', 'tasks.assign', 'subtasks.create', 'subtasks.assign'].some((permission) => auth.hasPermission(permission))) {
     return
   }
 
   try {
-    const response = await listUsers({ per_page: 50, status: 'active', sort: 'name', direction: 'asc' })
-    users.value = response.data || []
+    users.value = await listTaskAssignees(project.value.id)
   } catch {
     users.value = []
   }

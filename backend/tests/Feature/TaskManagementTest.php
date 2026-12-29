@@ -42,6 +42,29 @@ class TaskManagementTest extends TestCase
         ]);
     }
 
+    public function test_project_assignee_lookup_does_not_grant_user_administration(): void
+    {
+        $project = $this->createProject();
+        $developer = $this->createUser('desenvolvedor');
+        $project->participants()->attach($developer->id);
+        $active = $this->createUser('desenvolvedor', ['name' => 'Pessoa ativa']);
+        $inactive = $this->createUser('desenvolvedor', ['name' => 'Pessoa inativa', 'is_active' => false]);
+
+        $response = $this->actingAs($developer, 'sanctum')
+            ->getJson("/api/v1/projects/{$project->id}/task-assignees")
+            ->assertOk()->assertJsonFragment(['id' => $active->id, 'name' => 'Pessoa ativa', 'is_active' => true])
+            ->assertJsonMissing(['id' => $inactive->id]);
+        $this->assertEqualsCanonicalizing(['id', 'name', 'is_active'], array_keys($response->json('data.0')));
+        $this->getJson('/api/v1/users')->assertForbidden();
+
+        $otherProject = $this->createProject(['name' => 'Projeto sem acesso']);
+        $this->getJson("/api/v1/projects/{$otherProject->id}/task-assignees")->assertNotFound();
+
+        $viewer = $this->createUserWithPermission('projects.view');
+        $this->actingAs($viewer, 'sanctum')
+            ->getJson("/api/v1/projects/{$project->id}/task-assignees")->assertForbidden();
+    }
+
     public function test_task_can_be_created_for_project_without_process_stage(): void
     {
         $admin = $this->createUser('administrador-geral');

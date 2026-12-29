@@ -10,6 +10,15 @@ use Illuminate\Validation\Rule;
 
 class ProjectParticipantController extends Controller
 {
+    public function taskAssignees(Project $project)
+    {
+        return response()->json(['data' => User::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name', 'is_active'])]);
+    }
+
     public function index(Project $project)
     {
         return response()->json(['data' => $project->participants()->orderBy('name')->get(['users.id', 'users.name', 'users.email', 'users.is_active'])]);

@@ -285,6 +285,12 @@ As colunas sao `task_workflow_stages` ativas ordenadas por `sort_order, id`. Os 
 
 Nao existe tabela Kanban de tarefas.
 
+## Seleção de responsáveis e colaboradores
+
+O detalhe do projeto consulta `GET /api/v1/projects/{project}/task-assignees` para preencher os campos de atribuição de tarefas e subtarefas. O endpoint retorna somente `id`, `name` e `is_active` de usuários ativos, sem dados administrativos, e exige `projects.view`, acesso ao projeto e ao menos uma das permissões `tasks.create`, `tasks.assign`, `subtasks.create` ou `subtasks.assign`.
+
+Essa consulta não concede `users.view` nem acesso à listagem administrativa de usuários. As regras de atribuição e as permissões de gravação continuam sendo validadas pelos endpoints de tarefas e subtarefas.
+
 ## Frontend
 
 ### Ajustes de criacao e edicao direta (2026-09-18)
