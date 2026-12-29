@@ -1,5 +1,7 @@
 # QA Completo do Atelie Tech - Modulos 01 a 08
 
+> Registro histórico de QA: as verificações de etapas e Kanban de projetos refletem o modelo anterior. Consulte os módulos atuais de [Projetos](../modules/03-projetos.md) e [Tarefas](../modules/07-tarefas.md).
+
 Data da execucao: 2026-09-16
 Escopo: Modulos 01 a 08 do MVP Atelie Tech
 Modo de trabalho: auditoria QA somente leitura de codigo funcional

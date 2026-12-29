@@ -1,5 +1,7 @@
 # Atelie Tech - Decisoes Arquiteturais e Regras Complementares
 
+> Documento histórico: as descrições de etapas, iterações, RN22 e Kanban de projetos abaixo foram substituídas pelo modelo atual. Consulte [Projetos](modules/03-projetos.md), [Tarefas](modules/07-tarefas.md) e [Dashboard](modules/10-dashboard-visao-gerencial.md). Os campos legados continuam no banco para preservar o histórico.
+
 Este documento consolida as decisoes arquiteturais vigentes do Atelie Tech. As decisoes abaixo prevalecem sobre registros anteriores conflitantes.
 
 ---

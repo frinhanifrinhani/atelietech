@@ -7,11 +7,9 @@ As ações `users.create`, `users.update` e `users.activate` continuam reservada
 | Permissão | Efeito |
 | --- | --- |
 | `dashboard.view` | Exibe o Dashboard no menu e permite acesso à página e à API. Os módulos autorizados determinam quais indicadores aparecem. |
-| `kanban.view` | Em conjunto com `projects.view`, exibe o Kanban de projetos no menu, na lista de projetos e nos atalhos do Dashboard. A página e a API exigem as duas permissões. |
-| `projects.move` | Autoriza a movimentação de projetos, conforme as regras do projeto e da etapa. |
-| `clients.view` | Libera o filtro por cliente em Projetos e no Kanban de projetos. |
+| `clients.view` | Libera o filtro por cliente em Projetos. |
 
-O Kanban de tarefas dentro do projeto usa as [permissões de tarefas](07-tarefas.md). A matriz inicial é aplicada aos novos perfis padrão. As migrações de Dashboard e Kanban preservam o acesso que os perfis existentes tinham ao serem executadas.
+O Kanban de tarefas dentro do projeto usa as [permissões de tarefas](07-tarefas.md). As permissões legadas de Kanban de projetos, movimentação, iteração e etapas de processo ficam ocultas na interface de administração, mantendo os registros existentes.
 
 ## API e auditoria
 
@@ -19,4 +17,4 @@ O Kanban de tarefas dentro do projeto usa as [permissões de tarefas](07-tarefas
 - `PUT /api/v1/role-permissions/{role}` recebe `permission_ids` e `previous_permission_ids` com as seleções editáveis atual e anterior. Se outro administrador salvou mudanças enquanto a tela estava aberta, a API retorna `409` e a interface oferece recarregar.
 - Cada alteração efetiva registra em `audit_logs` o usuário responsável e as permissões antes e depois, com tipo de entidade `ROLE`.
 
-Veja também [autenticação e usuários](01-autenticacao-usuarios.md), [Dashboard](10-dashboard-visao-gerencial.md) e [Kanban de projetos](05-kanban-processo.md).
+Veja também [autenticação e usuários](01-autenticacao-usuarios.md), [Dashboard](10-dashboard-visao-gerencial.md) e [Kanban de tarefas](07-tarefas.md).

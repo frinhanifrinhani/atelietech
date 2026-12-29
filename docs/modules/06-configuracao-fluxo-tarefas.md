@@ -16,25 +16,9 @@ Implementar a configuracao administrativa das raias internas do fluxo operaciona
 
 Este modulo nao implementa Subtarefas ou Anexos. A partir do Modulo 07, as Tarefas utilizam esta configuracao como fonte de verdade do fluxo.
 
-## Diferenca para etapas do processo
+## Relação com o projeto
 
-`process_stages` representa etapas macro do Projeto:
-
-```text
-Planejamento -> Diagnostico -> Design -> Implementacao -> Implantacao -> Evolucao -> Manutencao
-```
-
-Essas etapas movimentam `projects.current_process_stage_id`.
-
-`task_workflow_stages` representa raias operacionais das futuras Tarefas:
-
-```text
-Aberta -> Desenvolvimento -> Teste -> Concluida
-```
-
-Essas raias movimentarao a futura `tasks.current_workflow_stage_id`.
-
-Os conceitos sao distintos. O fluxo de tarefas nao reutiliza `process_stages`.
+As raias de tarefas descrevem o andamento de cada tarefa. Elas permanecem configuráveis e independentes do status do projeto. Etapas de projeto não são mais configuradas nem usadas operacionalmente.
 
 ## Migration
 
@@ -327,24 +311,9 @@ completed_at = null
 started_at permanece original
 ```
 
-## RN22
+## Regra legada de movimentação
 
-A RN22 deve considerar uma tarefa pendente quando a raia atual possuir:
-
-```text
-task_workflow_stages.is_final = false
-```
-
-Consulta conceitual:
-
-```text
-tasks.project_id = projeto atual
-tasks.process_stage_id = etapa de origem
-tasks.iteration_number = projects.iteration_number
-task_workflow_stages.is_final = false
-```
-
-A fonte preferencial para saber se a tarefa esta finalizada no fluxo sera `task_workflow_stages.is_final`, e nao apenas `tasks.status_id`. Os dois campos devem permanecer consistentes pelas regras automaticas do fluxo.
+A antiga RN22 para movimentação de projeto entre etapas deixou de se aplicar. A propriedade `task_workflow_stages.is_final` continua definindo raias finais no fluxo das tarefas.
 
 ## Testes
 
@@ -390,9 +359,6 @@ Cobertura principal:
 
 ## Fora do escopo
 
-Nao foram implementados:
+Subtarefas e anexos estão documentados em seus respectivos módulos.
 
-- Subtarefas;
-- Anexos.
-
-O Kanban do Processo permanece movimentando Projetos por `process_stages`.
+O Kanban é exclusivo das tarefas e utiliza estas raias.
