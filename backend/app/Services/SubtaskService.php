@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Status;
 use App\Models\Subtask;
 use App\Models\Task;
+use App\Models\Project;
 use App\Models\User;
 use App\Repositories\StatusRepository;
 use App\Repositories\SubtaskRepository;
@@ -54,9 +55,9 @@ class SubtaskService
 
             $status = $this->subtaskStatus(Status::SUBTASK_PENDING);
             $responsibleId = array_key_exists('responsible_user_id', $data) && $data['responsible_user_id']
-                ? $this->activeUser((int) $data['responsible_user_id'], 'responsible_user_id')->id
+                ? ProjectAssignee::requireActiveParticipant($task->project, (int) $data['responsible_user_id'], 'responsible_user_id')->id
                 : null;
-            $collaboratorIds = $this->activeUserIds($data['collaborator_user_ids'] ?? [], 'collaborator_user_ids');
+            $collaboratorIds = $this->activeUserIds($task->project, $data['collaborator_user_ids'] ?? [], 'collaborator_user_ids');
 
             if ($responsibleId) {
                 $collaboratorIds = array_values(array_diff($collaboratorIds, [$responsibleId]));
@@ -126,7 +127,8 @@ class SubtaskService
     {
         return DB::transaction(function () use ($subtask, $userId, $user): Subtask {
             $before = $this->auditState($subtask);
-            $responsibleId = $userId ? $this->activeUser($userId, 'responsible_user_id')->id : null;
+            if ($userId !== null && $subtask->responsible_user_id === $userId) return $subtask;
+            $responsibleId = $userId ? ProjectAssignee::requireActiveParticipant($subtask->task->project, $userId, 'responsible_user_id')->id : null;
 
             if ($responsibleId) {
                 $subtask->collaborators()->detach($responsibleId);
@@ -143,7 +145,7 @@ class SubtaskService
     {
         return DB::transaction(function () use ($subtask, $userId, $user): Subtask {
             $before = $this->auditState($subtask);
-            $collaborator = $this->activeUser($userId, 'user_id');
+            $collaborator = ProjectAssignee::requireActiveParticipant($subtask->task->project, $userId, 'user_id');
 
             if ($subtask->responsible_user_id === $collaborator->id) {
                 $this->subtasks->update($subtask, ['responsible_user_id' => null]);
@@ -219,25 +221,14 @@ class SubtaskService
     }
 
     /** @param array<int, int|string> $userIds */
-    private function activeUserIds(array $userIds, string $field): array
+    private function activeUserIds(Project $project, array $userIds, string $field): array
     {
         $ids = array_values(array_unique(array_map('intval', $userIds)));
         foreach ($ids as $id) {
-            $this->activeUser($id, $field);
+            ProjectAssignee::requireActiveParticipant($project, $id, $field);
         }
 
         return $ids;
-    }
-
-    private function activeUser(int $id, string $field): User
-    {
-        $user = User::query()->find($id);
-
-        if (! $user || ! $user->is_active) {
-            throw ValidationException::withMessages([$field => ['O usuario informado deve existir e estar ativo.']]);
-        }
-
-        return $user;
     }
 
     private function subtaskStatus(string $slug): Status

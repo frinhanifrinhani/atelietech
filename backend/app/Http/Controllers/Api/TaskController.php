@@ -80,6 +80,7 @@ class TaskController extends Controller
             $task,
             (int) ($request->validated('task_workflow_stage_id') ?? $request->validated('current_workflow_stage_id')),
             $request->user(),
+            (bool) $request->boolean('confirm_pending_subtasks'),
         ));
     }
 

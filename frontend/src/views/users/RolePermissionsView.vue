@@ -11,9 +11,9 @@ const groupNames = {
 }
 const actionNames = {
   participants: 'Acessar participantes do projeto', projects: 'Gerenciar projetos do usuário',
-  view: 'Visualizar', create: 'Criar', update: 'Editar', activate: 'Alterar situação',
+  view: 'Visualizar', history: 'Visualizar histórico', create: 'Criar', update: 'Editar', activate: 'Alterar situação',
   inactivate: 'Inativar', delete: 'Excluir', move: 'Mover', start_iteration: 'Iniciar iteração',
-  complete: 'Concluir', cancel: 'Cancelar', start: 'Iniciar', finish: 'Finalizar', reorder: 'Reordenar', assign: 'Atribuir', upload: 'Enviar',
+  complete: 'Concluir', cancel: 'Cancelar', start: 'Iniciar', finish: 'Finalizar', reorder: 'Reordenar', assign: 'Atribuir', upload: 'Enviar', transfer_sprint: 'Transferir entre sprints',
 }
 
 const roles = ref([])

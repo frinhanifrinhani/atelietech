@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
             'project.access' => \App\Http\Middleware\EnsureProjectAccess::class,
+            'project.active' => \App\Http\Middleware\EnsureProjectActiveForOperations::class,
             'permission' => \App\Http\Middleware\EnsureUserHasPermission::class,
         ]);
     })

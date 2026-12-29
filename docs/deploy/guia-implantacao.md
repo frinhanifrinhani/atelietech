@@ -14,6 +14,8 @@ Use PHP 8.3 ou compatível com o lockfile, Composer 2, PostgreSQL e Node.js comp
 8. Mantenha `ATTACHMENTS_DISK=local` em volume privado e persistente, ou use um disco privado já configurado. Garanta acesso de escrita em `storage` e `bootstrap/cache`. Configure limites de corpo HTTP e PHP para comportar os uploads permitidos. Sirva apenas `backend/public` via HTTPS.
 9. Rode `php artisan config:cache` após configurar o ambiente. Envie logs para o canal operacional configurado em `LOG_CHANNEL` com retenção e acesso restrito. Verifique `GET /up`, `GET /api/v1` e um endpoint protegido com um perfil de homologação. O endpoint `/up` verifica o boot da aplicação. Use a verificação funcional autenticada para confirmar acesso ao banco.
 
+As migrations `2027_01_01_000001_add_movement_history_permissions.php` e `2027_01_01_000002_add_task_sprint_transfer_permission.php` cadastram as permissões e as atribuem inicialmente apenas ao Administrador Geral. Após implantá-las, configure os demais perfis em Administração → Permissões. A migration `2027_01_01_000003_remove_task_stage_from_audit_states.php` remove os campos de raia dos estados de auditoria de tarefas; ela não altera as raias nem a posição atual no Kanban e não oferece reversão automática. Confirme um backup restaurável antes de executá-la.
+
 ## Frontend
 
 1. Em `frontend`, configure `VITE_API_BASE_URL=https://api.exemplo.invalid/api/v1`.

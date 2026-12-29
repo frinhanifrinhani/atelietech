@@ -6,6 +6,8 @@ import { formatAttachmentSize, validateAttachment } from '@/utils/attachmentUtil
 
 const props = defineProps({
   sprints: { type: Array, default: () => [] },
+  canCreateSprint: Boolean,
+  sprintLoadFailed: Boolean,
   canUploadAttachments: { type: Boolean, default: false },
   initialValue: {
     type: Object,
@@ -38,7 +40,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['submit', 'cancel'])
+const emit = defineEmits(['submit', 'cancel', 'request-sprint', 'reload-sprints'])
 const files = ref([])
 const fileMessage = ref('')
 const attachmentAccept = ALLOWED_ATTACHMENT_EXTENSIONS.map((extension) => `.${extension}`).join(',')
@@ -183,6 +185,7 @@ function submit() {
     </div>
 
     <ErrorAlert :message="message" :errors="errors" />
+    <button v-if="sprintLoadFailed" type="button" class="btn btn-sm btn-outline-danger mb-3" @click="emit('reload-sprints')">Tentar carregar sprints novamente</button>
 
     <div class="form-section">
       <div class="section-heading">Dados da tarefa</div>
@@ -193,7 +196,7 @@ function submit() {
             <option value="" disabled>Selecione uma sprint</option>
             <option v-for="sprint in sprints.filter((item) => item.status !== 'FINALIZADA')" :key="sprint.id" :value="sprint.id">{{ sprint.name }}</option>
           </select>
-          <div v-if="!sprints.some((item) => item.status !== 'FINALIZADA')" class="form-text">É necessário cadastrar uma sprint em planejamento antes de criar tarefas.</div>
+          <div v-if="!sprintLoadFailed && !sprints.some((item) => ['PLANEJAMENTO', 'INICIADA'].includes(item.status))" class="form-text">É necessário cadastrar uma sprint em planejamento antes de criar tarefas. <button v-if="canCreateSprint" type="button" class="btn btn-link btn-sm p-0" @click="emit('request-sprint')">Criar sprint</button><span v-else> Solicite o cadastro a um responsável.</span></div>
           <div v-if="errors.sprint_id" class="invalid-feedback d-block">{{ errors.sprint_id[0] }}</div>
         </div>
         <div class="col-12">

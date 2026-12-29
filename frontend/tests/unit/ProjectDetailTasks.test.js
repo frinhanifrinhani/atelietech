@@ -10,7 +10,7 @@ import {
   listTaskAttachments,
   uploadTaskAttachment,
 } from '@/services/attachmentService'
-import { getProject, listProjectMovements, moveProject } from '@/services/projectService'
+import { cancelProject, getProject, listProjectMovements, moveProject } from '@/services/projectService'
 import { listProcessStages } from '@/services/processStageService'
 import { listTaskAssignees } from '@/services/userService'
 import { listProjectSprints, listTaskSprints } from '@/services/sprintService'
@@ -233,6 +233,21 @@ describe('ProjectDetailView tasks', () => {
     expect(listTaskAssignees).not.toHaveBeenCalled()
   })
 
+  it('oferece cadastro de sprint sem descartar o rascunho da tarefa', async () => {
+    listTaskSprints.mockResolvedValue([])
+    listProjectSprints.mockResolvedValue([])
+    const wrapper = mountView(['projects.view', 'sprints.view', 'sprints.create', 'tasks.view', 'tasks.create'])
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Nova Tarefa').trigger('click')
+    const taskModal = new DOMWrapper(document.body).get('[role="dialog"][aria-label="Nova tarefa"]')
+    await taskModal.get('#task_title').setValue('Rascunho preservado')
+    await taskModal.findAll('button').find((button) => button.text() === 'Criar sprint').trigger('click')
+    const sprintModal = new DOMWrapper(document.body).get('[role="dialog"][aria-label="Nova sprint"]')
+    await sprintModal.findAll('button').find((button) => button.text() === 'Cancelar').trigger('click')
+    expect(taskModal.get('#task_title').element.value).toBe('Rascunho preservado')
+    wrapper.unmount()
+  })
+
   it('permite criar tarefa sem visualizar a seção de sprints', async () => {
     const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.create'])
     await flushPromises()
@@ -251,7 +266,7 @@ describe('ProjectDetailView tasks', () => {
   })
 
   it('permite alterar a sprint da tarefa sem acesso à seção de sprints', async () => {
-    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update'])
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update', 'tasks.transfer_sprint'])
     await flushPromises()
     await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
     await flushPromises()
@@ -263,7 +278,7 @@ describe('ProjectDetailView tasks', () => {
 
   it('leva a tarefa para a próxima sprint elegível sem permissão de gerenciar sprints', async () => {
     updateTask.mockResolvedValueOnce(taskPayload({ sprint: { id: 12, number: 1, name: 'Sprint-1', status: 'INICIADA' } }))
-    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update'])
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update', 'tasks.transfer_sprint'])
     await flushPromises()
     await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
     await flushPromises()
@@ -282,6 +297,16 @@ describe('ProjectDetailView tasks', () => {
     await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
     await flushPromises()
     expect(document.body.textContent).not.toContain('Levar para próxima sprint')
+  })
+
+  it('não oferece transferência sem a permissão específica, mantendo a edição', async () => {
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update'])
+    await flushPromises()
+    await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('#task-sprint-change')).toBeNull()
+    expect(document.body.textContent).not.toContain('Levar para próxima sprint')
+    expect(document.body.querySelector('form.task-basic-form')).not.toBeNull()
   })
 
   it('cria tarefa a partir do projeto atual com atribuicoes no mesmo padrao visual do detalhe', async () => {
@@ -323,6 +348,44 @@ describe('ProjectDetailView tasks', () => {
     }))
   })
 
+  it('mostra tarefas em raias finais inativas sem oferecê-las como destino', async () => {
+    listProjectTaskKanban.mockResolvedValue({ ...kanbanPayload(), stages: [
+      { id: 1, name: 'Aberta', is_active: true, tasks: [taskPayload()] },
+      { id: 9, name: 'Concluída antiga', is_active: false, is_final: true, tasks: [taskPayload({ id: 29, title: 'Histórica' })] },
+    ] })
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Concluída antiga (inativa)')
+    expect(wrapper.text()).toContain('Histórica')
+    wrapper.vm.startTaskDrag(wrapper.vm.taskStages[0].tasks[0], 1)
+    await wrapper.vm.completeTaskDrop(9)
+    expect(moveTask).not.toHaveBeenCalled()
+    await wrapper.findAll('[data-test="task-kanban-card"] button')[0].trigger('click')
+    await flushPromises()
+    const select = new DOMWrapper(document.body).find('select[aria-label^="Destino de"]')
+    expect(select.exists() ? select.text() : '').not.toContain('Concluída antiga')
+    wrapper.unmount()
+  })
+
+  it('solicita confirmação antes de concluir tarefa com subtarefas pendentes', async () => {
+    const task = { ...taskPayload(), subtasks_summary: { total: 1, pending: 1, completed: 0 } }
+    listProjectTaskKanban.mockResolvedValue({ ...kanbanPayload(), stages: [
+      { id: 1, name: 'Aberta', is_active: true, tasks: [task] },
+      { id: 3, name: 'Concluída', is_active: true, is_final: true, final_status: { slug: 'CONCLUIDA' }, tasks: [] },
+    ] })
+    const wrapper = mountView()
+    await flushPromises()
+    wrapper.vm.startTaskDrag(wrapper.vm.taskStages[0].tasks[0], 1)
+    await wrapper.vm.completeTaskDrop(3)
+    expect(moveTask).not.toHaveBeenCalled()
+    const modal = new DOMWrapper(document.body).get('[role="dialog"]')
+    expect(modal.text()).toContain('subtarefas pendentes')
+    await modal.findAll('button').find((button) => button.text() === 'Concluir mesmo assim').trigger('click')
+    await flushPromises()
+    expect(moveTask).toHaveBeenCalledWith(20, 3, true)
+    wrapper.unmount()
+  })
+
   it('filtra o quadro por sprint', async () => {
     const wrapper = mountView()
     await flushPromises()
@@ -349,6 +412,32 @@ describe('ProjectDetailView tasks', () => {
     const wrapper = mountView(['projects.view', 'tasks.view'])
     await flushPromises()
     expect(wrapper.text()).toContain('Projeto: Projeto ERP | Sprint: Nenhuma iniciada')
+  })
+
+  it('exige justificativa na modal antes de cancelar o projeto', async () => {
+    cancelProject.mockResolvedValue({ ...projectPayload(), status: { slug: 'CANCELADO', name: 'Cancelado' } })
+    const wrapper = mountView(['projects.view', 'projects.cancel', 'tasks.view'])
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Cancelar').trigger('click')
+    const modal = new DOMWrapper(document.body).get('[role="dialog"][aria-label="Cancelar projeto"]')
+    const submit = modal.findAll('button').find((button) => button.text() === 'Cancelar projeto')
+    expect(submit.element.disabled).toBe(true)
+    await modal.get('#project-cancellation-notes').setValue('Contrato encerrado')
+    await modal.get('form').trigger('submit')
+    await flushPromises()
+    expect(cancelProject).toHaveBeenCalledWith(10, { cancellation_notes: 'Contrato encerrado' })
+    expect(wrapper.text()).not.toContain('Nova Tarefa')
+    wrapper.unmount()
+  })
+
+  it('oculta operações de tarefas e sprints em projeto inativo', async () => {
+    getProject.mockResolvedValue({ ...projectPayload(), status: { slug: 'INATIVO', name: 'Inativo' } })
+    const wrapper = mountView(['projects.view', 'sprints.view', 'sprints.create', 'tasks.view', 'tasks.create', 'tasks.move'])
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Nova Tarefa')
+    expect(wrapper.text()).not.toContain('Nova sprint')
+    expect(wrapper.find('[data-test="task-kanban-card"]').attributes('draggable')).toBe('false')
+    wrapper.unmount()
   })
 
   it('move a tarefa pelo seletor dentro do detalhe', async () => {

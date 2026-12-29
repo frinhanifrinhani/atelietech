@@ -12,11 +12,12 @@ class ProjectParticipantController extends Controller
 {
     public function taskAssignees(Project $project)
     {
-        return response()->json(['data' => User::query()
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->orderBy('id')
-            ->get(['id', 'name', 'is_active'])]);
+        return response()->json(['data' => $project->participants()
+            ->where('users.is_active', true)
+            ->orderBy('users.name')
+            ->orderBy('users.id')
+            ->get(['users.id', 'users.name', 'users.is_active'])
+            ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name, 'is_active' => $user->is_active])]);
     }
 
     public function index(Project $project)

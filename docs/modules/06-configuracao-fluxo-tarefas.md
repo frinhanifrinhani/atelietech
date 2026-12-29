@@ -177,6 +177,8 @@ Regras:
 
 Com Tarefas implementadas, nao e permitido inativar raia nao final quando houver tarefa nao removida atualmente posicionada nela. O sistema nao move tarefas automaticamente para outra raia.
 
+Raias finais inativas com tarefas correspondentes ao projeto e filtro continuam visíveis no quadro e na lista como histórico, mas não são destinos válidos de movimentação.
+
 ## Backend
 
 Arquitetura mantida:

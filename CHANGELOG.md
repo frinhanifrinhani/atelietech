@@ -1,5 +1,19 @@
 # Changelog
 
+## Histórico e permissões de tarefas
+
+- Projetos, sprints e tarefas exibem os registros de status disponíveis em ordem decrescente de data e de numeração; tarefas também exibem transferências de sprint. O histórico do projeto fica em Informações do projeto.
+- As permissões `projects.history`, `sprints.history` e `tasks.history` controlam os históricos de forma independente. O histórico de encerramento da sprint também exige `tasks.view`.
+- A transferência de tarefa, inclusive por “Levar para próxima sprint”, exige `tasks.update` e `tasks.transfer_sprint`; a seleção da sprint na criação continua independente dessa permissão.
+- A migration `2027_01_01_000003_remove_task_stage_from_audit_states.php` remove dos estados de auditoria de tarefas os campos de raia antigos. A posição atual das tarefas e as raias do Kanban permanecem no banco.
+
+## Ajustes operacionais de projetos, sprints e tarefas
+
+- Tarefas em raias finais inativas continuam visíveis; alterações simultâneas não sobrescrevem campos não enviados.
+- Conclusão de projeto exige resolução de pendências e fim da sprint iniciada; cancelamento exige justificativa e cancela tarefas abertas e sprints abertas. Projetos encerrados não são reabertos.
+- Histórico de fechamento de sprint preserva tarefas e correções posteriores; início e fim reais são registrados, com avisos de datas.
+- Atribuições novas exigem participantes ativos. Conclusão de tarefa com subtarefas pendentes exige confirmação explícita.
+
 ## Sprints por projeto
 
 - Numeração automática, descrição, datas e status de planejamento, iniciada e finalizada.

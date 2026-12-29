@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\Status;
 use App\Services\AuditLogService;
+use App\Services\SprintClosureHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -14,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class SprintController extends Controller
 {
-    public function __construct(private readonly AuditLogService $auditLogs) {}
+    public function __construct(private readonly AuditLogService $auditLogs, private readonly SprintClosureHistory $history) {}
 
     public function index(Project $project)
     {
@@ -28,6 +29,12 @@ class SprintController extends Controller
         return response()->json(['data' => $sprints->map(fn (Sprint $sprint) => [
             'id' => $sprint->id, 'number' => $sprint->number, 'name' => 'Sprint-'.$sprint->number, 'status' => $sprint->status,
         ])]);
+    }
+
+    public function history(Project $project, Sprint $sprint)
+    {
+        abort_unless($sprint->project_id === $project->id, 404);
+        return response()->json(['data' => $this->history->list($sprint)]);
     }
 
     public function store(Request $request, Project $project)
@@ -83,9 +90,10 @@ class SprintController extends Controller
             } else {
                 if ($sprint->status !== 'INICIADA') throw ValidationException::withMessages(['status' => ['Somente uma sprint iniciada pode ser finalizada.']]);
                 if ($sprint->tasks()->whereHas('status', fn ($query) => $query->where('slug', '!=', Status::TASK_COMPLETED))->exists()) throw ValidationException::withMessages(['status' => ['Conclua ou mova as tarefas pendentes antes de finalizar a sprint.']]);
+                $this->history->capture($sprint, 'FINALIZACAO');
             }
             $before = $this->resource($sprint);
-            $sprint->update(['status' => $data['status']]);
+            $sprint->update(['status' => $data['status'], ($data['status'] === 'INICIADA' ? 'actual_started_at' : 'actual_finished_at') => now()]);
             $this->auditLogs->record($request->user(), 'UPDATE', 'SPRINT', $sprint->id, $before, $this->resource($sprint));
             return $sprint;
         });
@@ -96,6 +104,7 @@ class SprintController extends Controller
     {
         return ['id' => $sprint->id, 'project_id' => $sprint->project_id, 'number' => $sprint->number,
             'name' => 'Sprint-'.$sprint->number, 'description' => $sprint->description,
-            'starts_on' => $sprint->starts_on?->format('Y-m-d'), 'ends_on' => $sprint->ends_on?->format('Y-m-d'), 'status' => $sprint->status];
+            'starts_on' => $sprint->starts_on?->format('Y-m-d'), 'ends_on' => $sprint->ends_on?->format('Y-m-d'), 'status' => $sprint->status,
+            'actual_started_at' => $sprint->actual_started_at?->toISOString(), 'actual_finished_at' => $sprint->actual_finished_at?->toISOString()];
     }
 }

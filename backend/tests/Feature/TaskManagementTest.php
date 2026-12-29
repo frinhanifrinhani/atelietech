@@ -30,6 +30,61 @@ class TaskManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_movement_history_tracks_status_and_task_movements_without_granting_other_permissions(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $sprint = $project->sprints()->firstOrFail();
+        $sprint->update(['starts_on' => '2026-01-01', 'ends_on' => '2026-01-15']);
+        $task = $this->createTask($project);
+        $stage = TaskWorkflowStage::query()->where('is_initial', false)->where('is_final', false)->firstOrFail();
+        $this->actingAs($admin, 'sanctum');
+        $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$sprint->id}/status", ['status' => 'INICIADA'])->assertOk();
+        $this->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $stage->id])->assertOk();
+        $this->getJson("/api/v1/projects/{$project->id}/sprints/{$sprint->id}/movements")->assertOk()->assertJsonFragment(['before' => 'PLANEJAMENTO', 'after' => 'INICIADA']);
+        $this->getJson("/api/v1/tasks/{$task->id}/status-history")->assertOk()->assertJsonMissing(['field' => 'Etapa da tarefa'])->assertJsonFragment(['user' => $admin->name]);
+        $this->postJson("/api/v1/projects/{$project->id}/cancel", ['cancellation_notes' => 'Solicitado pelo cliente'])->assertOk();
+        $this->getJson("/api/v1/projects/{$project->id}/status-history")->assertOk()->assertJsonFragment(['justification' => 'Solicitado pelo cliente']);
+        $viewer = $this->createUserWithPermission('tasks.view');
+        $this->actingAs($viewer, 'sanctum')->getJson("/api/v1/tasks/{$task->id}/status-history")->assertForbidden();
+        $this->getJson("/api/v1/projects/{$project->id}/status-history")->assertForbidden();
+        $this->getJson("/api/v1/projects/{$project->id}/sprints/{$sprint->id}/movements")->assertForbidden();
+        $other = $this->createProject();
+        $this->getJson("/api/v1/projects/{$other->id}/sprints/{$sprint->id}/movements")->assertNotFound();
+    }
+
+    public function test_movement_history_permissions_are_independent_and_do_not_bypass_project_access(): void
+    {
+        $project = $this->createProject();
+        $sprint = $project->sprints()->firstOrFail();
+        $task = $this->createTask($project);
+        $viewer = $this->createUserWithPermission('projects.view');
+        $viewer->role->permissions()->syncWithoutDetaching(Permission::whereIn('slug', ['tasks.view', 'sprints.view'])->pluck('id'));
+        $urls = ["/api/v1/projects/{$project->id}/status-history", "/api/v1/projects/{$project->id}/movements", "/api/v1/projects/{$project->id}/sprints/{$sprint->id}/movements", "/api/v1/projects/{$project->id}/sprints/{$sprint->id}/history", "/api/v1/tasks/{$task->id}/status-history"];
+        $this->actingAs($viewer->fresh(), 'sanctum');
+        foreach ($urls as $url) $this->getJson($url)->assertForbidden();
+        $viewer->role->permissions()->syncWithoutDetaching(Permission::whereIn('slug', ['projects.history', 'sprints.history', 'tasks.history'])->pluck('id'));
+        $this->actingAs($viewer->fresh(), 'sanctum');
+        foreach ($urls as $url) $this->getJson($url)->assertOk();
+        $other = $this->createProject();
+        $this->getJson("/api/v1/projects/{$other->id}/status-history")->assertNotFound();
+        $this->getJson("/api/v1/projects/{$other->id}/sprints/{$sprint->id}/movements")->assertNotFound();
+    }
+
+    public function test_history_permission_migration_grants_only_the_administrator_by_default(): void
+    {
+        $admin = Role::query()->where('slug', 'administrador-geral')->firstOrFail();
+        $developer = Role::query()->where('slug', 'desenvolvedor')->firstOrFail();
+        $ids = Permission::whereIn('slug', ['projects.history', 'sprints.history', 'tasks.history'])->pluck('id');
+        $admin->permissions()->detach($ids);
+        $developer->permissions()->detach($ids);
+        $migration = require database_path('migrations/2027_01_01_000001_add_movement_history_permissions.php');
+        $migration->up();
+        $migration->up();
+        $this->assertEqualsCanonicalizing($ids->all(), $admin->permissions()->whereIn('permissions.id', $ids)->pluck('permissions.id')->all());
+        $this->assertCount(0, $developer->permissions()->whereIn('permissions.id', $ids)->get());
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -49,11 +104,14 @@ class TaskManagementTest extends TestCase
         $project->participants()->attach($developer->id);
         $active = $this->createUser('desenvolvedor', ['name' => 'Pessoa ativa']);
         $inactive = $this->createUser('desenvolvedor', ['name' => 'Pessoa inativa', 'is_active' => false]);
+        $outsider = $this->createUser('desenvolvedor', ['name' => 'Não participante']);
+        $project->participants()->attach([$active->id, $inactive->id]);
 
         $response = $this->actingAs($developer, 'sanctum')
             ->getJson("/api/v1/projects/{$project->id}/task-assignees")
             ->assertOk()->assertJsonFragment(['id' => $active->id, 'name' => 'Pessoa ativa', 'is_active' => true])
             ->assertJsonMissing(['id' => $inactive->id]);
+        $response->assertJsonMissing(['id' => $outsider->id]);
         $this->assertEqualsCanonicalizing(['id', 'name', 'is_active'], array_keys($response->json('data.0')));
         $this->getJson('/api/v1/users')->assertForbidden();
 
@@ -75,6 +133,7 @@ class TaskManagementTest extends TestCase
         $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$first->id}/status", ['status' => 'INICIADA'])->assertUnprocessable();
         $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$first->id}", ['description' => 'Plano', 'starts_on' => '2026-01-01', 'ends_on' => '2026-01-15'])->assertOk();
         $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$first->id}/status", ['status' => 'INICIADA'])->assertOk();
+        $this->assertNotNull($first->fresh()->actual_started_at);
         $second = $this->postJson("/api/v1/projects/{$project->id}/sprints", ['starts_on' => '2026-01-16', 'ends_on' => '2026-01-30'])->assertCreated()->assertJsonPath('data.name', 'Sprint-1')->json('data.id');
         $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$second}/status", ['status' => 'INICIADA'])->assertUnprocessable();
         $this->patchJson("/api/v1/projects/{$other->id}/sprints/{$second}/status", ['status' => 'INICIADA'])->assertNotFound();
@@ -129,6 +188,7 @@ class TaskManagementTest extends TestCase
         $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$first->id}/status", ['status' => 'FINALIZADA'])->assertUnprocessable();
         $this->patchJson("/api/v1/tasks/{$task->id}", ['sprint_id' => $second->id])->assertOk()->assertJsonPath('data.sprint.name', 'Sprint-1');
         $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$first->id}/status", ['status' => 'FINALIZADA'])->assertOk();
+        $this->assertNotNull($first->fresh()->actual_finished_at);
         $this->postJson('/api/v1/tasks', ['project_id' => $project->id, 'sprint_id' => $first->id, 'title' => 'Tarefa'])->assertUnprocessable()->assertJsonValidationErrors('sprint_id');
         $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$second->id}/status", ['status' => 'INICIADA'])->assertOk();
     }
@@ -200,6 +260,218 @@ class TaskManagementTest extends TestCase
             ->assertOk()->assertJsonPath('data.current_sprint', null);
     }
 
+    public function test_inactive_final_lane_remains_visible_only_when_it_contains_matching_tasks(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $final = TaskWorkflowStage::query()->where('is_final', true)->firstOrFail();
+        $task = $this->createTask($project, ['current_workflow_stage_id' => $final->id, 'status_id' => $final->final_status_id]);
+        $final->update(['is_active' => false]);
+        $this->actingAs($admin, 'sanctum');
+        $response = $this->getJson("/api/v1/projects/{$project->id}/tasks/kanban")->assertOk();
+        $lane = collect($response->json('data.stages'))->firstWhere('id', $final->id);
+        $this->assertFalse($lane['is_active']);
+        $this->assertSame($task->id, $lane['tasks'][0]['id']);
+        $otherSprint = $project->sprints()->create(['number' => 1, 'status' => 'PLANEJAMENTO']);
+        $filtered = $this->getJson("/api/v1/projects/{$project->id}/tasks/kanban?sprint_id={$otherSprint->id}")->assertOk();
+        $this->assertNull(collect($filtered->json('data.stages'))->firstWhere('id', $final->id));
+    }
+
+    public function test_task_transfer_does_not_overwrite_later_title_and_description_changes(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $task = $this->createTask($project, ['title' => 'Antigo', 'description' => 'Antiga']);
+        $next = $project->sprints()->create(['number' => 1, 'status' => 'PLANEJAMENTO']);
+        $staleTask = Task::query()->findOrFail($task->id);
+        DB::table('tasks')->where('id', $task->id)->update(['title' => 'Título atualizado', 'description' => 'Descrição atualizada']);
+        $updated = app(\App\Services\TaskService::class)->update($staleTask, ['sprint_id' => $next->id], $admin);
+        $this->assertSame('Título atualizado', $updated->title);
+        $this->assertSame('Descrição atualizada', $updated->description);
+        $this->assertSame($next->id, $updated->sprint_id);
+    }
+
+    public function test_sprint_transfer_requires_its_own_permission_without_blocking_other_task_edits(): void
+    {
+        $project = $this->createProject();
+        $task = $this->createTask($project);
+        $next = $project->sprints()->create(['number' => 1, 'status' => 'PLANEJAMENTO']);
+        $editor = $this->createUserWithPermission('tasks.update');
+        $url = "/api/v1/tasks/{$task->id}";
+        $this->actingAs($editor, 'sanctum')->patchJson($url, ['sprint_id' => $next->id, 'title' => 'Não alterar'])->assertForbidden();
+        $this->assertSame('Tarefa existente', $task->fresh()->title);
+        $this->assertNotSame($next->id, $task->fresh()->sprint_id);
+        $this->patchJson($url, ['title' => 'Título editado'])->assertOk();
+        $editor->role->permissions()->syncWithoutDetaching(Permission::where('slug', 'tasks.transfer_sprint')->pluck('id'));
+        $this->actingAs($editor->fresh(), 'sanctum')->patchJson($url, ['sprint_id' => $next->id])->assertOk();
+        $this->assertSame($next->id, $task->fresh()->sprint_id);
+        $this->assertSame('Título editado', $task->fresh()->title);
+        $other = $this->createProject();
+        $otherTask = $this->createTask($other);
+        $this->patchJson("/api/v1/tasks/{$otherTask->id}", ['sprint_id' => $other->sprints()->value('id')])->assertNotFound();
+    }
+
+    public function test_sprint_transfer_permission_migration_defaults_to_administrator(): void
+    {
+        $admin = Role::query()->where('slug', 'administrador-geral')->firstOrFail();
+        $developer = Role::query()->where('slug', 'desenvolvedor')->firstOrFail();
+        $permission = Permission::where('slug', 'tasks.transfer_sprint')->firstOrFail();
+        $admin->permissions()->detach($permission->id);
+        $developer->permissions()->detach($permission->id);
+        $migration = require database_path('migrations/2027_01_01_000002_add_task_sprint_transfer_permission.php');
+        $migration->up();
+        $migration->up();
+        $this->assertTrue($admin->permissions()->whereKey($permission->id)->exists());
+        $this->assertFalse($developer->permissions()->whereKey($permission->id)->exists());
+    }
+
+    public function test_task_audit_cleanup_removes_only_stage_fields_and_preserves_kanban_and_other_history(): void
+    {
+        $project = $this->createProject();
+        $task = $this->createTask($project);
+        $stageId = $task->current_workflow_stage_id;
+        $audit = app(\App\Services\AuditLogService::class);
+        $audit->record(null, 'MOVE', 'TASK', $task->id,
+            ['current_workflow_stage_id' => $stageId, 'workflow_stage_name' => 'Antiga', 'sprint_id' => 1, 'status' => ['name' => 'Aberta']],
+            ['current_workflow_stage_id' => 999, 'workflow_stage_name' => 'Nova', 'sprint_id' => 2, 'status' => ['name' => 'Aberta']], 'Justificativa');
+        $audit->record(null, 'MOVE', 'PROJECT', $project->id, ['current_workflow_stage_id' => 123], ['current_workflow_stage_id' => 456]);
+        $migration = require database_path('migrations/2027_01_01_000003_remove_task_stage_from_audit_states.php');
+        $migration->up();
+        $migration->up();
+        $log = AuditLog::query()->where('entity_type', 'TASK')->where('entity_id', $task->id)->latest('id')->firstOrFail();
+        $this->assertArrayNotHasKey('current_workflow_stage_id', $log->previous_state);
+        $this->assertArrayNotHasKey('workflow_stage_name', $log->new_state);
+        $this->assertSame(1, $log->previous_state['sprint_id']);
+        $this->assertSame('Aberta', $log->new_state['status']['name']);
+        $this->assertSame('Justificativa', $log->justification);
+        $this->assertSame($stageId, $task->fresh()->current_workflow_stage_id);
+        $this->assertSame(123, AuditLog::query()->where('entity_type', 'PROJECT')->where('entity_id', $project->id)->latest('id')->firstOrFail()->previous_state['current_workflow_stage_id']);
+    }
+
+    public function test_new_task_assignments_require_active_participants_and_keep_legacy_assignments(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $member = $this->createUser('desenvolvedor');
+        $outsider = $this->createUser('desenvolvedor');
+        $project->participants()->attach($member->id);
+        $task = $this->createTask($project, ['responsible_user_id' => $outsider->id]);
+        $this->actingAs($admin, 'sanctum');
+        $this->patchJson("/api/v1/tasks/{$task->id}", ['title' => 'Atualizada'])->assertOk()->assertJsonPath('data.responsible.id', $outsider->id);
+        $this->putJson("/api/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $member->id])->assertOk();
+        $this->putJson("/api/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $outsider->id])->assertUnprocessable()->assertJsonValidationErrors('responsible_user_id');
+        $this->postJson("/api/v1/tasks/{$task->id}/collaborators", ['user_id' => $outsider->id])->assertUnprocessable()->assertJsonValidationErrors('user_id');
+    }
+
+    public function test_finished_sprint_history_remains_visible_after_task_transfer_and_edit(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $sprint = $project->sprints()->firstOrFail();
+        $sprint->update(['status' => 'INICIADA', 'starts_on' => '2026-01-01', 'ends_on' => '2026-01-15']);
+        $next = $project->sprints()->create(['number' => 1, 'status' => 'PLANEJAMENTO']);
+        $completedStage = TaskWorkflowStage::query()->whereHas('finalStatus', fn ($query) => $query->where('slug', Status::TASK_COMPLETED))->firstOrFail();
+        $task = $this->createTask($project, ['title' => 'Título original', 'current_workflow_stage_id' => $completedStage->id, 'status_id' => $this->taskStatus(Status::TASK_COMPLETED)->id]);
+        $this->actingAs($admin, 'sanctum');
+        $this->patchJson("/api/v1/projects/{$project->id}/sprints/{$sprint->id}/status", ['status' => 'FINALIZADA'])->assertOk();
+        $this->patchJson("/api/v1/tasks/{$task->id}", ['sprint_id' => $next->id, 'title' => 'Título corrigido'])->assertOk();
+        $this->getJson("/api/v1/projects/{$project->id}/sprints/{$sprint->id}/history")->assertOk()
+            ->assertJsonPath('data.0.task_id', $task->id)->assertJsonPath('data.0.title', 'Título original')
+            ->assertJsonPath('data.0.source', 'FINALIZACAO')
+            ->assertJsonPath('data.0.changes.0.fields.sprint_id.before', $sprint->id)
+            ->assertJsonPath('data.0.changes.0.fields.sprint_id.after', $next->id)
+            ->assertJsonPath('data.0.changes.0.fields.title.after', 'Título corrigido');
+        $outsider = $this->createUserWithPermission('tasks.view');
+        $this->actingAs($outsider, 'sanctum')->getJson("/api/v1/projects/{$project->id}/sprints/{$sprint->id}/history")->assertForbidden();
+        $sprintViewer = $this->createUserWithPermission('projects.view');
+        $sprintViewer->role->permissions()->attach(Permission::query()->where('slug', 'sprints.view')->value('id'));
+        $sprintViewer->unsetRelation('role');
+        $this->actingAs($sprintViewer, 'sanctum')->getJson("/api/v1/projects/{$project->id}/sprints/{$sprint->id}/history")->assertForbidden();
+    }
+
+    public function test_completing_task_with_pending_subtasks_requires_confirmation(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $task = $this->createTask($this->createProject());
+        Subtask::query()->create(['task_id' => $task->id, 'status_id' => Status::query()->where('entity_type', Status::SUBTASK)->where('slug', Status::SUBTASK_PENDING)->value('id'), 'title' => 'Pendente']);
+        $completed = TaskWorkflowStage::query()->whereHas('finalStatus', fn ($q) => $q->where('slug', Status::TASK_COMPLETED))->firstOrFail();
+        $this->actingAs($admin, 'sanctum')->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $completed->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('confirm_pending_subtasks');
+        $this->assertSame(Status::TASK_OPEN, $task->fresh()->status->slug);
+        $this->postJson("/api/v1/tasks/{$task->id}/move", ['task_workflow_stage_id' => $completed->id, 'confirm_pending_subtasks' => true])
+            ->assertOk()->assertJsonPath('data.status.slug', Status::TASK_COMPLETED);
+        $this->assertDatabaseHas('audit_logs', ['entity_type' => 'TASK', 'entity_id' => $task->id, 'operation' => 'COMPLETE', 'justification' => 'Conclusão confirmada com 1 subtarefa(s) pendente(s).']);
+    }
+
+    public function test_project_completion_requires_no_pending_tasks_or_started_sprint_and_is_terminal(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $sprint = $project->sprints()->firstOrFail();
+        $sprint->update(['status' => 'INICIADA']);
+        $task = $this->createTask($project);
+        $this->actingAs($admin, 'sanctum');
+        $this->postJson("/api/v1/projects/{$project->id}/complete")->assertUnprocessable();
+        $sprint->update(['status' => 'FINALIZADA']);
+        $this->postJson("/api/v1/projects/{$project->id}/complete")->assertUnprocessable();
+        $completed = $this->taskStatus(Status::TASK_COMPLETED);
+        $task->update(['status_id' => $completed->id]);
+        $this->postJson("/api/v1/projects/{$project->id}/complete")->assertOk()->assertJsonPath('data.status.slug', Status::PROJECT_COMPLETED);
+        $this->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'ATIVO'])->assertUnprocessable();
+        $this->postJson("/api/v1/projects/{$project->id}/cancel", ['cancellation_notes' => 'Motivo'])->assertUnprocessable();
+        $this->patchJson("/api/v1/tasks/{$task->id}", ['title' => 'Após conclusão'])->assertUnprocessable();
+    }
+
+    public function test_project_cancel_requires_reason_cancels_open_work_and_is_terminal(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $started = $project->sprints()->firstOrFail();
+        $started->update(['status' => 'INICIADA']);
+        $planned = $project->sprints()->create(['number' => 1, 'status' => 'PLANEJAMENTO']);
+        $open = $this->createTask($project, ['title' => 'Pendente']);
+        $completed = $this->createTask($project, ['title' => 'Concluída', 'status_id' => $this->taskStatus(Status::TASK_COMPLETED)->id]);
+        $this->actingAs($admin, 'sanctum');
+        $this->postJson("/api/v1/projects/{$project->id}/cancel", [])->assertUnprocessable()->assertJsonValidationErrors('cancellation_notes');
+        $this->postJson("/api/v1/projects/{$project->id}/cancel", ['cancellation_notes' => 'Contrato encerrado'])->assertOk()->assertJsonPath('data.status.slug', Status::PROJECT_CANCELED);
+        $this->assertSame(Status::TASK_CANCELED, $open->fresh()->status->slug);
+        $this->assertTrue($open->fresh()->workflowStage->is_final);
+        $this->assertSame(Status::TASK_COMPLETED, $completed->fresh()->status->slug);
+        $this->assertSame('CANCELADA', $started->fresh()->status);
+        $this->assertSame('CANCELADA', $planned->fresh()->status);
+        $this->assertDatabaseHas('sprint_closure_tasks', ['sprint_id' => $started->id, 'task_id' => $open->id, 'source' => 'CANCELAMENTO']);
+        $this->assertDatabaseHas('audit_logs', ['entity_type' => 'PROJECT', 'entity_id' => $project->id, 'operation' => 'CANCEL', 'justification' => 'Contrato encerrado']);
+        $this->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'ATIVO'])->assertUnprocessable();
+        $this->patchJson("/api/v1/tasks/{$open->id}", ['title' => 'Após cancelamento'])->assertUnprocessable();
+    }
+
+    public function test_failed_project_cancellation_preserves_all_work(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $sprint = $project->sprints()->firstOrFail();
+        $sprint->update(['status' => 'INICIADA']);
+        $task = $this->createTask($project);
+        $this->taskStatus(Status::TASK_CANCELED)->delete();
+        $this->actingAs($admin, 'sanctum')->postJson("/api/v1/projects/{$project->id}/cancel", ['cancellation_notes' => 'Motivo'])->assertUnprocessable();
+        $this->assertSame(Status::PROJECT_ACTIVE, $project->fresh()->status->slug);
+        $this->assertSame(Status::TASK_OPEN, $task->fresh()->status->slug);
+        $this->assertSame('INICIADA', $sprint->fresh()->status);
+        $this->assertDatabaseMissing('sprint_closure_tasks', ['sprint_id' => $sprint->id]);
+    }
+
+    public function test_inactive_project_blocks_task_operations_until_reactivated(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $task = $this->createTask($project);
+        $this->actingAs($admin, 'sanctum');
+        $this->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'INATIVO'])->assertOk();
+        $this->patchJson("/api/v1/tasks/{$task->id}", ['title' => 'Bloqueada'])->assertUnprocessable();
+        $this->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'ATIVO'])->assertOk();
+        $this->patchJson("/api/v1/tasks/{$task->id}", ['title' => 'Liberada'])->assertOk();
+    }
+
     public function test_task_can_be_created_for_project_without_process_stage(): void
     {
         $admin = $this->createUser('administrador-geral');
@@ -251,6 +523,7 @@ class TaskManagementTest extends TestCase
         $project = $this->createProject(['iteration_number' => 2]);
         $responsible = $this->createUser('desenvolvedor', ['email' => 'responsavel@example.com']);
         $collaborator = $this->createUser('desenvolvedor', ['email' => 'colaborador@example.com']);
+        $project->participants()->attach([$responsible->id, $collaborator->id]);
         $initialStage = TaskWorkflowStage::query()->where('is_initial', true)->firstOrFail();
         $openStatus = $this->taskStatus(Status::TASK_OPEN);
 
@@ -487,6 +760,7 @@ class TaskManagementTest extends TestCase
         $user = $this->createUser('desenvolvedor', ['email' => 'dev1@example.com']);
         $other = $this->createUser('desenvolvedor', ['email' => 'dev2@example.com']);
         $inactive = $this->createUser('desenvolvedor', ['email' => 'inactive@example.com', 'is_active' => false]);
+        $project->participants()->attach([$user->id, $other->id]);
 
         $this->actingAs($admin, 'sanctum')
             ->putJson("/api/v1/tasks/{$task->id}/responsible", ['responsible_user_id' => $user->id])
@@ -541,6 +815,7 @@ class TaskManagementTest extends TestCase
         $task = $this->createTask($project);
         $targetStage = TaskWorkflowStage::query()->where('name', 'Desenvolvimento')->firstOrFail();
         $user = $this->createUser('desenvolvedor');
+        $project->participants()->attach($user->id);
 
         $this->actingAs($this->createUserWithPermission('tasks.view'), 'sanctum')->getJson('/api/v1/tasks')->assertOk();
         $this->actingAs($this->createUserWithPermission('tasks.create'), 'sanctum')->postJson('/api/v1/tasks', ['project_id' => $project->id, 'sprint_id' => $project->sprints()->value('id'), 'title' => 'Nova'])->assertCreated();

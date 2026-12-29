@@ -290,7 +290,7 @@ Nao existe tabela Kanban de tarefas.
 
 ## Seleção de responsáveis e colaboradores
 
-O detalhe do projeto consulta `GET /api/v1/projects/{project}/task-assignees` para preencher os campos de atribuição de tarefas e subtarefas. O endpoint retorna somente `id`, `name` e `is_active` de usuários ativos, sem dados administrativos, e exige `projects.view`, acesso ao projeto e ao menos uma das permissões `tasks.create`, `tasks.assign`, `subtasks.create` ou `subtasks.assign`.
+O detalhe do projeto consulta `GET /api/v1/projects/{project}/task-assignees` para preencher os campos de atribuição de tarefas e subtarefas. O endpoint retorna somente `id`, `name` e `is_active` de participantes ativos do projeto, sem dados administrativos, e exige `projects.view`, acesso ao projeto e ao menos uma das permissões `tasks.create`, `tasks.assign`, `subtasks.create` ou `subtasks.assign`. O backend também valida essa regra em cada nova atribuição. Atribuições antigas são preservadas mesmo que a pessoa não seja mais participante.
 
 Essa consulta não concede `users.view` nem acesso à listagem administrativa de usuários. As regras de atribuição e as permissões de gravação continuam sendo validadas pelos endpoints de tarefas e subtarefas.
 
@@ -366,6 +366,10 @@ Com Tarefas implementadas, a inativacao de raia nao final passa a bloquear quand
 
 Raias finais podem ser inativadas sem mover tarefas historicas finalizadas.
 
+Raias finais inativas que ainda possuem tarefas correspondentes ao filtro permanecem visíveis no quadro e na lista, identificadas como inativas. Não são oferecidas como destino para novas movimentações.
+
+Ao concluir uma tarefa com subtarefas pendentes, a interface solicita confirmação. A API exige `confirm_pending_subtasks: true` nesse caso, e a confirmação é auditada. As subtarefas continuam com seus próprios status.
+
 ## Auditoria
 
 O modulo usa `audit_logs`, sem sistema paralelo.
@@ -420,3 +424,13 @@ Subtarefas e anexos estao implementados em seus respectivos modulos. Permanecem 
 - estimativas;
 
 
+
+## Histórico de movimentação
+
+No detalhe da tarefa, o histórico recolhível apresenta alterações auditadas de status e sprint, com data, usuário e justificativa quando houver. Os registros mais recentes aparecem primeiro, com numeração decrescente; alterações de raia não são exibidas. `GET /tasks/{task}/status-history` exige `tasks.view`, `tasks.history` e acesso ao projeto. Alterações antigas sem auditoria não podem ser reconstruídas.
+
+## Permissão para transferir tarefas entre sprints
+
+Para mudar uma tarefa de sprint, inclusive pela ação “Levar para próxima sprint”, o perfil precisa de `tasks.update` e `tasks.transfer_sprint`, além de acesso ao projeto. A permissão específica não é exigida para escolher a sprint na criação nem para editar outros dados da tarefa. Por padrão, ela é concedida ao Administrador Geral e pode ser configurada para os demais perfis. O seletor de sprint no detalhe e o botão de próxima sprint obedecem à mesma regra, validada também pela API.
+
+A migration `2027_01_01_000003_remove_task_stage_from_audit_states.php` remove `current_workflow_stage_id` e `workflow_stage_name` dos estados de auditoria de tarefas, preservando os demais campos e registros. A raia atual em `tasks.current_workflow_stage_id` e as tabelas de fluxo continuam necessárias ao Kanban. A migration não tem reversão automática: a recuperação desses dados exige o backup anterior.

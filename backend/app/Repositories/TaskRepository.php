@@ -42,17 +42,21 @@ class TaskRepository
     /** @param array<string, mixed> $filters */
     public function kanban(Project $project, array $filters = []): Collection
     {
+        $filterTasks = function ($query) use ($project, $filters): void {
+            $query->where('project_id', $project->id);
+            $this->applyFilters($query, $filters);
+        };
+
         return TaskWorkflowStage::query()
-            ->where('is_active', true)
-            ->with(['tasks' => function ($query) use ($project, $filters): void {
-                $this->withSubtaskCounts($query->with(self::RELATIONS))
-                    ->where('project_id', $project->id);
-
-                $filters = array_merge([
-                    'project_id' => $project->id,
-                ], $filters);
-
-                $this->applyFilters($query, $filters);
+            ->with('finalStatus')
+            ->where(function ($query) use ($filterTasks): void {
+                $query->where('is_active', true)->orWhere(function ($inactive) use ($filterTasks): void {
+                    $inactive->where('is_active', false)->where('is_final', true)->whereHas('tasks', $filterTasks);
+                });
+            })
+            ->with(['tasks' => function ($query) use ($filterTasks): void {
+                $this->withSubtaskCounts($query->with(self::RELATIONS));
+                $filterTasks($query);
                 $query->orderBy('opened_at')->orderBy('id');
             }])
             ->orderBy('sort_order')

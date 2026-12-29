@@ -281,6 +281,8 @@ Operacoes em Subtarefas nao alteram automaticamente:
 
 Todas as subtarefas concluidas nao concluem a Tarefa automaticamente.
 
+Uma tarefa com subtarefas pendentes pode ser concluída somente após confirmação explícita do usuário; a confirmação é registrada em auditoria. A conclusão da tarefa não altera automaticamente o status das subtarefas. Novas atribuições de responsáveis ou colaboradores exigem participantes ativos do projeto; vínculos antigos são preservados.
+
 A antiga RN22 de movimentacao de projeto entre etapas nao se aplica ao modelo atual.
 
 ## Permissoes

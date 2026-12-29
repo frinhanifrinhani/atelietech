@@ -14,7 +14,9 @@ class CancelProjectRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'cancellation_notes' => ['nullable', 'string'],
+            'cancellation_notes' => ['required', 'string', 'max:2000', function ($attribute, $value, $fail): void {
+                if (trim((string) $value) === '') $fail('Informe uma justificativa para o cancelamento.');
+            }],
         ];
     }
 }
