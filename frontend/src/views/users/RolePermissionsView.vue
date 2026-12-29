@@ -6,14 +6,14 @@ import { api, extractErrorMessage } from '@/services/api'
 
 const groupNames = {
   dashboard: 'Dashboard', kanban: 'Kanban', users: 'Usuários', clients: 'Clientes', projects: 'Projetos',
-  process_stages: 'Etapas do processo', tasks: 'Tarefas', subtasks: 'Subtarefas',
+  process_stages: 'Etapas do processo', sprints: 'Sprints', tasks: 'Tarefas', subtasks: 'Subtarefas',
   task_workflow_stages: 'Fluxo das tarefas', attachments: 'Anexos',
 }
 const actionNames = {
   participants: 'Acessar participantes do projeto', projects: 'Gerenciar projetos do usuário',
-  view: 'Visualizar', create: 'Criar', update: 'Editar', activate: 'Alterar situação',
+  view: 'Visualizar', history: 'Visualizar histórico', create: 'Criar', update: 'Editar', activate: 'Alterar situação',
   inactivate: 'Inativar', delete: 'Excluir', move: 'Mover', start_iteration: 'Iniciar iteração',
-  complete: 'Concluir', cancel: 'Cancelar', reorder: 'Reordenar', assign: 'Atribuir', upload: 'Enviar',
+  complete: 'Concluir', cancel: 'Cancelar', start: 'Iniciar', finish: 'Finalizar', reorder: 'Reordenar', assign: 'Atribuir', upload: 'Enviar', transfer_sprint: 'Transferir entre sprints',
 }
 
 const roles = ref([])
@@ -30,6 +30,7 @@ const editableIds = computed(() => new Set(permissions.value.filter((item) => !i
 const groups = computed(() => {
   const items = new Map()
   for (const permission of permissions.value) {
+    if (permission.slug.startsWith('process_stages.') || ['kanban.view', 'projects.move', 'projects.start_iteration'].includes(permission.slug)) continue
     const [group, action] = permission.slug.split('.')
     if (!items.has(group)) items.set(group, [])
     items.get(group).push({ ...permission, label: actionNames[action] ?? permission.description ?? permission.slug })

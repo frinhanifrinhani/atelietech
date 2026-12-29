@@ -19,9 +19,10 @@ class UserProjectController extends Controller
     public function store(Request $request, User $user)
     {
         $data = $request->validate(['project_ids' => ['required', 'array', 'min:1'], 'project_ids.*' => ['required', 'integer', 'distinct']]);
-        $projects = Project::whereIn('id', $data['project_ids'])->get();
-        if ($projects->count() !== count($data['project_ids'])) throw ValidationException::withMessages(['project_ids' => 'Um ou mais projetos não estão disponíveis.']);
-        DB::transaction(function () use ($projects, $user): void {
+        DB::transaction(function () use ($data, $user): void {
+            $projects = Project::query()->whereIn('id', $data['project_ids'])->with('status')->orderBy('id')->lockForUpdate()->get();
+            if ($projects->count() !== count($data['project_ids'])) throw ValidationException::withMessages(['project_ids' => 'Um ou mais projetos não estão disponíveis.']);
+            if ($projects->contains(fn ($project) => $project->status?->slug !== \App\Models\Status::PROJECT_ACTIVE)) throw ValidationException::withMessages(['project_ids' => 'Somente projetos ativos podem receber participantes.']);
             foreach ($projects as $project) $project->participants()->syncWithoutDetaching([$user->id]);
         });
         return $this->index($user);

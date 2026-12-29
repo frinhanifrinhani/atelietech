@@ -16,7 +16,7 @@ Fonte funcional e tecnica analisada:
 Implementar Tarefas vinculadas diretamente a:
 
 ```text
-Projeto + Iteracao + Etapa do Processo + Raia do Fluxo da Tarefa
+Projeto + Raia do Fluxo da Tarefa
 ```
 
 Nao existe `cycle_id`, `cycle_number` ou entidade `Cycle` para Tarefas.
@@ -26,6 +26,7 @@ Nao existe `cycle_id`, `cycle_number` ou entidade `Cycle` para Tarefas.
 Migration criada:
 
 - `2026_08_31_000002_create_tasks_tables.php`
+- `2026_12_28_000001_make_task_process_stage_optional.php`: torna a etapa de processo opcional preservando os dados existentes. A reversão é bloqueada se existirem tarefas sem etapa, pois não há uma etapa anterior que possa ser restaurada automaticamente.
 
 Tabelas criadas:
 
@@ -58,7 +59,7 @@ Campos:
 Relacionamentos:
 
 - `project_id -> projects.id`
-- `process_stage_id -> process_stages.id`
+- `process_stage_id -> process_stages.id` (opcional; vínculo legado)
 - `current_workflow_stage_id -> task_workflow_stages.id`
 - `status_id -> statuses.id`
 - `responsible_user_id -> users.id`
@@ -106,6 +107,8 @@ Constraints e indices:
 
 ## Criacao
 
+Cada tarefa nova exige `sprint_id` de uma sprint do projeto em planejamento ou iniciada. Tarefas existentes são vinculadas à Sprint-0 pela migração. Veja [Sprints por projeto](12-sprints.md).
+
 Endpoint:
 
 ```http
@@ -121,6 +124,7 @@ tasks.create
 Campos aceitos:
 
 - `project_id`
+- `sprint_id`
 - `title`
 - `description`
 - `responsible_user_id`
@@ -129,7 +133,7 @@ Campos aceitos:
 O backend preenche automaticamente:
 
 - `task_code`, no formato `TASK-000001`, gerado por sequence PostgreSQL `atelie_task_code_seq` em producao e por contador transacional equivalente em testes/ambientes sem PostgreSQL; lacunas numericas sao aceitas, pois o requisito e unicidade concorrente e nao numeracao sem buracos
-- `process_stage_id = projects.current_process_stage_id`
+- `process_stage_id = null` (sem etapa de projeto para tarefas novas)
 - `iteration_number = projects.iteration_number`
 - `current_workflow_stage_id = raia ativa inicial`
 - `status_id = TASK / ABERTA`
@@ -138,7 +142,7 @@ O backend preenche automaticamente:
 - `completed_at = null`
 - `created_by_user_id`
 
-Nao e permitido criar tarefa retroativa ou forcar `process_stage_id`, `iteration_number`, raia, status ou datas por payload.
+Nao e permitido forcar `process_stage_id`, `iteration_number`, raia, status ou datas por payload. O campo de iteracao permanece interno por compatibilidade.
 
 Por decisao conservadora do MVP, somente Projeto `PROJECT / ATIVO` recebe novas tarefas.
 
@@ -269,8 +273,6 @@ GET /api/v1/tasks
 Filtros:
 
 - `project_id`
-- `process_stage_id`
-- `iteration_number`
 - `current_workflow_stage_id`
 - `status`
 - `responsible_user_id`
@@ -282,9 +284,15 @@ Kanban contextual do Projeto:
 GET /api/v1/projects/{project}/tasks/kanban
 ```
 
-As colunas sao `task_workflow_stages` ativas ordenadas por `sort_order, id`. Os cards sao tarefas nao removidas do Projeto, por padrao filtradas pela iteracao atual e etapa atual do Projeto.
+As colunas sao `task_workflow_stages` ativas ordenadas por `sort_order, id`. Os cards sao tarefas nao removidas do projeto inteiro, inclusive de etapas e iteracoes anteriores.
 
 Nao existe tabela Kanban de tarefas.
+
+## Seleção de responsáveis e colaboradores
+
+O detalhe do projeto consulta `GET /api/v1/projects/{project}/task-assignees` para preencher os campos de atribuição de tarefas e subtarefas. O endpoint retorna somente `id`, `name` e `is_active` de participantes ativos do projeto, sem dados administrativos, e exige `projects.view`, acesso ao projeto e ao menos uma das permissões `tasks.create`, `tasks.assign`, `subtasks.create` ou `subtasks.assign`. O backend também valida essa regra em cada nova atribuição. Atribuições antigas são preservadas mesmo que a pessoa não seja mais participante.
+
+Essa consulta não concede `users.view` nem acesso à listagem administrativa de usuários. As regras de atribuição e as permissões de gravação continuam sendo validadas pelos endpoints de tarefas e subtarefas.
 
 ## Frontend
 
@@ -310,7 +318,7 @@ Backdrop e ESC continuam sem fechar a modal, conforme comportamento anterior.
 O rascunho e independente de `selectedTask`, anexos e subtarefas. Upload, exclusao de anexo,
 atribuicoes e operacoes de subtarefas nao salvam nem sobrescrevem titulo/descricao locais.
 Responsavel e colaboradores continuam usando `tasks.assign`; anexos e subtarefas mantem
-suas permissoes proprias. RN22, workflow, contratos backend e auditoria nao mudaram.
+suas permissoes proprias. O fluxo e a auditoria das tarefas permanecem independentes das antigas etapas de projeto.
 
 O modulo foi integrado ao detalhe do Projeto.
 
@@ -328,7 +336,7 @@ Tarefas
 
 Funcionalidades:
 
-- contexto de Projeto, iteracao e etapa atual;
+- contexto do projeto;
 - alternancia `Kanban | Lista`;
 - criacao de tarefa no Projeto atual;
 - edicao de titulo e descricao;
@@ -348,34 +356,19 @@ Permissoes no frontend:
 - `tasks.assign`: responsavel e colaboradores;
 - `tasks.delete`: excluir.
 
-## RN22
+## Regra de movimentação de projeto descontinuada
 
-A RN22 agora possui validacao real no `ProjectService`.
-
-Uma tarefa pendente e:
-
-```text
-tasks.project_id = project.id
-tasks.iteration_number = project.iteration_number
-tasks.process_stage_id = project.current_process_stage_id
-tasks.deleted_at IS NULL
-task_workflow_stages.is_final = false
-```
-
-Se `process_stage.require_completed_tasks = true` e houver pendencias, a movimentacao do Projeto e bloqueada.
-
-Se `require_completed_tasks = false` e houver pendencias, a movimentacao exige justificativa e registra:
-
-- `project_stage_movements.pending_tasks_count`
-- `project_stage_movements.pending_tasks_justification`
-
-Tarefas de iteracoes anteriores ou de outras etapas nao bloqueiam a movimentacao atual.
+A antiga RN22 vinculava a movimentação do projeto às tarefas pendentes de uma etapa. Como projetos não são mais movimentados entre etapas, essa regra não se aplica ao fluxo atual. As tarefas continuam seguindo suas raias e permissões próprias.
 
 ## Integracao com Modulo 06
 
 Com Tarefas implementadas, a inativacao de raia nao final passa a bloquear quando houver tarefas nao removidas atualmente posicionadas nela.
 
 Raias finais podem ser inativadas sem mover tarefas historicas finalizadas.
+
+Raias finais inativas que ainda possuem tarefas correspondentes ao filtro permanecem visíveis no quadro e na lista, identificadas como inativas. Não são oferecidas como destino para novas movimentações.
+
+Ao concluir uma tarefa com subtarefas pendentes, a interface solicita confirmação. A API exige `confirm_pending_subtasks: true` nesse caso, e a confirmação é auditada. As subtarefas continuam com seus próprios status.
 
 ## Auditoria
 
@@ -401,7 +394,6 @@ Backend:
 
 - `tests/Feature/TaskManagementTest.php`
 - atualizacao de `tests/Feature/TaskWorkflowStageManagementTest.php`
-- atualizacao do fluxo de Projeto pela RN22
 
 Frontend:
 
@@ -411,7 +403,7 @@ Frontend:
 Cobertura:
 
 - criacao;
-- anti-retroatividade;
+- criacao sem etapa e visibilidade de tarefas legadas;
 - status e datas automaticas;
 - movimentacao;
 - conclusao;
@@ -421,19 +413,24 @@ Cobertura:
 - soft delete;
 - Kanban dinamico;
 - permissoes;
-- RN22 real;
 - bloqueio de inativacao de raia em uso.
 
 ## Fora do escopo
 
-Nao foram implementados:
-
-- Subtarefas;
-- Anexos;
+Subtarefas e anexos estao implementados em seus respectivos modulos. Permanecem fora do escopo desta especificacao:
 - comentarios;
 - prioridades;
 - labels;
 - estimativas;
-- sprints.
 
 
+
+## Histórico de movimentação
+
+No detalhe da tarefa, o histórico recolhível apresenta alterações auditadas de status e sprint, com data, usuário e justificativa quando houver. Os registros mais recentes aparecem primeiro, com numeração decrescente; alterações de raia não são exibidas. `GET /tasks/{task}/status-history` exige `tasks.view`, `tasks.history` e acesso ao projeto. Alterações antigas sem auditoria não podem ser reconstruídas.
+
+## Permissão para transferir tarefas entre sprints
+
+Para mudar uma tarefa de sprint, inclusive pela ação “Levar para próxima sprint”, o perfil precisa de `tasks.update` e `tasks.transfer_sprint`, além de acesso ao projeto. A permissão específica não é exigida para escolher a sprint na criação nem para editar outros dados da tarefa. Por padrão, ela é concedida ao Administrador Geral e pode ser configurada para os demais perfis. O seletor de sprint no detalhe e o botão de próxima sprint obedecem à mesma regra, validada também pela API.
+
+A migration `2027_01_01_000003_remove_task_stage_from_audit_states.php` remove `current_workflow_stage_id` e `workflow_stage_name` dos estados de auditoria de tarefas, preservando os demais campos e registros. A raia atual em `tasks.current_workflow_stage_id` e as tabelas de fluxo continuam necessárias ao Kanban. A migration não tem reversão automática: a recuperação desses dados exige o backup anterior.

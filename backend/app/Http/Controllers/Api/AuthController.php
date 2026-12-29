@@ -27,6 +27,7 @@ class AuthController extends Controller
         return response()->json([
             'user' => (new UserResource($result['user']))->resolve($request),
             'token' => $result['token'],
+            'expires_at' => $result['expires_at'],
             'permissions' => $result['permissions'],
         ]);
     }
@@ -40,7 +41,9 @@ class AuthController extends Controller
 
     public function me(Request $request): UserResource
     {
-        return new UserResource($request->user()->load('role.permissions'));
+        return (new UserResource($request->user()->load('role.permissions')))->additional([
+            'expires_at' => $request->user()->currentAccessToken()?->created_at?->copy()->addMinutes(60)->toISOString(),
+        ]);
     }
 
     public function changePassword(ChangePasswordRequest $request): JsonResponse
@@ -55,6 +58,7 @@ class AuthController extends Controller
             'message' => 'Senha alterada com sucesso.',
             'user' => (new UserResource($result['user']))->resolve($request),
             'token' => $result['token'],
+            'expires_at' => $result['expires_at'],
             'permissions' => $result['permissions'],
         ]);
     }
@@ -102,6 +106,7 @@ class AuthController extends Controller
             'message' => 'Senha definida com sucesso.',
             'user' => (new UserResource($result['user']))->resolve($request),
             'token' => $result['token'],
+            'expires_at' => $result['expires_at'],
             'permissions' => $result['permissions'],
         ]);
     }

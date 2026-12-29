@@ -1,5 +1,7 @@
 # Correcoes Pos-QA - Modulos 01 a 08
 
+> Registro histórico de QA: as verificações de etapas e Kanban de projetos refletem o modelo anterior. Consulte os módulos atuais de [Projetos](../modules/03-projetos.md) e [Tarefas](../modules/07-tarefas.md).
+
 Data: 2026-09-16
 Escopo: correcoes dos achados do QA formal dos modulos 01 a 08.
 Modulo 09: nao iniciado.

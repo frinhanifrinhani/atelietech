@@ -10,9 +10,10 @@ import {
   listTaskAttachments,
   uploadTaskAttachment,
 } from '@/services/attachmentService'
-import { getProject, listProjectMovements, moveProject } from '@/services/projectService'
+import { cancelProject, getProject, listProjectMovements, moveProject } from '@/services/projectService'
 import { listProcessStages } from '@/services/processStageService'
-import { listUsers } from '@/services/userService'
+import { listTaskAssignees } from '@/services/userService'
+import { listProjectSprints, listTaskSprints } from '@/services/sprintService'
 import {
   addTaskCollaborator,
   assignTaskResponsible,
@@ -50,7 +51,8 @@ vi.mock('@/services/projectService', () => ({
 }))
 
 vi.mock('@/services/processStageService', () => ({ listProcessStages: vi.fn() }))
-vi.mock('@/services/userService', () => ({ listUsers: vi.fn() }))
+vi.mock('@/services/userService', () => ({ listTaskAssignees: vi.fn() }))
+vi.mock('@/services/sprintService', () => ({ listProjectSprints: vi.fn(), listTaskSprints: vi.fn() }))
 vi.mock('@/services/attachmentService', () => ({
   ALLOWED_ATTACHMENT_EXTENSIONS: ['pdf', 'png'],
   MAX_ATTACHMENT_SIZE_BYTES: 10 * 1024 * 1024,
@@ -109,6 +111,7 @@ const taskPayload = (overrides = {}) => ({
   id: overrides.id || 20,
   task_code: overrides.task_code || 'TASK-000001',
   title: overrides.title || 'Implementar endpoint',
+  sprint: overrides.sprint || { id: 11, number: 0, name: 'Sprint-0', status: 'PLANEJAMENTO' },
   description: 'Descricao.',
   iteration_number: 2,
   project: { id: 10, name: 'Projeto ERP' },
@@ -134,6 +137,8 @@ const subtaskPayload = (overrides = {}) => ({
 
 const kanbanPayload = () => ({
   project: projectPayload(),
+  current_sprint: { id: 12, name: 'Sprint-1' },
+  sprint_filter_options: [{ id: 11, name: 'Sprint-0' }, { id: 12, name: 'Sprint-1' }, { id: 13, name: 'Sprint-2' }],
   stages: [
     { id: 1, name: 'Aberta', sort_order: 1, is_initial: true, is_final: false, tasks: [taskPayload()] },
     { id: 2, name: 'Desenvolvimento', sort_order: 2, is_initial: false, is_final: false, tasks: [] },
@@ -142,6 +147,7 @@ const kanbanPayload = () => ({
 
 function mountView(permissions = [
   'projects.view',
+  'sprints.view',
   'tasks.view',
   'tasks.create',
   'tasks.update',
@@ -172,9 +178,11 @@ describe('ProjectDetailView tasks', () => {
     document.body.innerHTML = ''
     vi.resetAllMocks()
     getProject.mockResolvedValue(projectPayload())
+    listProjectSprints.mockResolvedValue([{ id: 11, name: 'Sprint-0', status: 'PLANEJAMENTO' }])
+    listTaskSprints.mockResolvedValue([{ id: 11, number: 0, name: 'Sprint-0', status: 'PLANEJAMENTO' }, { id: 12, number: 1, name: 'Sprint-1', status: 'INICIADA' }])
     listProjectMovements.mockResolvedValue({ data: [] })
     listProcessStages.mockResolvedValue({ data: [] })
-    listUsers.mockResolvedValue({ data: [{ id: 7, name: 'Dev', is_active: true }, { id: 8, name: 'PO', is_active: true }, { id: 9, name: 'QA', is_active: true }] })
+    listTaskAssignees.mockResolvedValue([{ id: 7, name: 'Dev', is_active: true }, { id: 8, name: 'PO', is_active: true }, { id: 9, name: 'QA', is_active: true }])
     listProjectTaskKanban.mockResolvedValue(kanbanPayload())
     listTaskAttachments.mockResolvedValue({ data: [{ id: 30, original_name: 'requisitos.pdf', size_formatted: '1.0 KB', uploaded_by: { id: 1, name: 'Admin' }, created_at: '2026-08-31T12:00:00Z' }] })
     uploadTaskAttachment.mockResolvedValue({ id: 31, original_name: 'layout.png' })
@@ -204,11 +212,101 @@ describe('ProjectDetailView tasks', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Projeto ERP')
-    expect(wrapper.text()).toContain('Iteracao 2')
-    expect(wrapper.text()).toContain('Implementação')
+    expect(wrapper.text()).not.toContain('Iteracao 2')
+    expect(wrapper.text()).not.toContain('Etapa atual')
     expect(wrapper.text()).toContain('Aberta')
     expect(wrapper.text()).toContain('Implementar endpoint')
-    expect(listProjectTaskKanban).toHaveBeenCalledWith(10)
+    expect(listProjectTaskKanban).toHaveBeenCalledWith(10, {})
+  })
+
+  it('consulta responsáveis do projeto sem exigir permissão para administrar usuários', async () => {
+    const wrapper = mountView(['projects.view', 'sprints.view', 'tasks.view', 'tasks.create'])
+    await flushPromises()
+    expect(listTaskAssignees).toHaveBeenCalledWith(10)
+    await wrapper.findAll('button').find((button) => button.text().includes('Nova Tarefa')).trigger('click')
+    expect(document.body.textContent).toContain('Dev')
+  })
+
+  it('não consulta responsáveis quando não há permissão de atribuição ou criação', async () => {
+    mountView(['projects.view', 'tasks.view'])
+    await flushPromises()
+    expect(listTaskAssignees).not.toHaveBeenCalled()
+  })
+
+  it('oferece cadastro de sprint sem descartar o rascunho da tarefa', async () => {
+    listTaskSprints.mockResolvedValue([])
+    listProjectSprints.mockResolvedValue([])
+    const wrapper = mountView(['projects.view', 'sprints.view', 'sprints.create', 'tasks.view', 'tasks.create'])
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Nova Tarefa').trigger('click')
+    const taskModal = new DOMWrapper(document.body).get('[role="dialog"][aria-label="Nova tarefa"]')
+    await taskModal.get('#task_title').setValue('Rascunho preservado')
+    await taskModal.findAll('button').find((button) => button.text() === 'Criar sprint').trigger('click')
+    const sprintModal = new DOMWrapper(document.body).get('[role="dialog"][aria-label="Nova sprint"]')
+    await sprintModal.findAll('button').find((button) => button.text() === 'Cancelar').trigger('click')
+    expect(taskModal.get('#task_title').element.value).toBe('Rascunho preservado')
+    wrapper.unmount()
+  })
+
+  it('permite criar tarefa sem visualizar a seção de sprints', async () => {
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.create'])
+    await flushPromises()
+    expect(listProjectSprints).not.toHaveBeenCalled()
+    expect(listTaskSprints).toHaveBeenCalledWith(10)
+    expect(wrapper.find('section[aria-label="Sprints"]').exists()).toBe(false)
+    await wrapper.findAll('button').find((button) => button.text() === 'Nova Tarefa').trigger('click')
+    const select = new DOMWrapper(document.body.querySelector('#task_sprint'))
+    expect(select.text()).toContain('Sprint-0')
+    expect(select.text()).toContain('Sprint-1')
+    await select.setValue('12')
+    await new DOMWrapper(document.body.querySelector('#task_title')).setValue('Nova tarefa')
+    await new DOMWrapper(document.body.querySelector('form.task-form')).trigger('submit')
+    await flushPromises()
+    expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ project_id: 10, sprint_id: 12 }))
+  })
+
+  it('permite alterar a sprint da tarefa sem acesso à seção de sprints', async () => {
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update', 'tasks.transfer_sprint'])
+    await flushPromises()
+    await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
+    await flushPromises()
+    expect(listProjectSprints).not.toHaveBeenCalled()
+    await new DOMWrapper(document.body.querySelector('#task-sprint-change')).setValue('12')
+    await flushPromises()
+    expect(updateTask).toHaveBeenCalledWith(20, { sprint_id: 12 })
+  })
+
+  it('leva a tarefa para a próxima sprint elegível sem permissão de gerenciar sprints', async () => {
+    updateTask.mockResolvedValueOnce(taskPayload({ sprint: { id: 12, number: 1, name: 'Sprint-1', status: 'INICIADA' } }))
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update', 'tasks.transfer_sprint'])
+    await flushPromises()
+    await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
+    await flushPromises()
+    const nextButton = [...document.body.querySelectorAll('button')].find((button) => button.textContent.includes('Levar para próxima sprint'))
+    expect(nextButton.textContent).toContain('Sprint-1')
+    await new DOMWrapper(nextButton).trigger('click')
+    await flushPromises()
+    expect(updateTask).toHaveBeenCalledWith(20, { sprint_id: 12 })
+    expect(document.body.textContent).toContain('Sprint da tarefa atualizada com sucesso.')
+    expect(document.body.textContent).toContain('Não há próxima sprint em planejamento ou iniciada.')
+  })
+
+  it('não oferece transferência para próxima sprint sem permissão de editar tarefas', async () => {
+    const wrapper = mountView(['projects.view', 'tasks.view'])
+    await flushPromises()
+    await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('Levar para próxima sprint')
+  })
+
+  it('não oferece transferência sem a permissão específica, mantendo a edição', async () => {
+    const wrapper = mountView(['projects.view', 'tasks.view', 'tasks.update'])
+    await flushPromises()
+    await wrapper.get('[data-test="task-kanban-card"] button').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('#task-sprint-change')).toBeNull()
+    expect(document.body.textContent).not.toContain('Levar para próxima sprint')
+    expect(document.body.querySelector('form.task-basic-form')).not.toBeNull()
   })
 
   it('cria tarefa a partir do projeto atual com atribuicoes no mesmo padrao visual do detalhe', async () => {
@@ -221,6 +319,7 @@ describe('ProjectDetailView tasks', () => {
     expect(document.body.textContent).not.toContain('Adicionar responsavel')
     expect(document.body.textContent).not.toContain('Adicionar colaborador(es)')
 
+    await new DOMWrapper(document.body.querySelector('#task_sprint')).setValue('11')
     await new DOMWrapper(document.body.querySelector('#task_title')).setValue('Nova tarefa')
     await new DOMWrapper(document.body.querySelector('#task_description')).setValue('Descricao da tarefa')
     await new DOMWrapper(document.body.querySelector('#task_responsible')).setValue('Dev')
@@ -241,11 +340,104 @@ describe('ProjectDetailView tasks', () => {
 
     expect(createTask).toHaveBeenCalledWith(expect.objectContaining({
       project_id: 10,
+      sprint_id: 11,
       title: 'Nova tarefa',
       description: 'Descricao da tarefa',
       responsible_user_id: 7,
       collaborator_user_ids: [8, 9],
     }))
+  })
+
+  it('mostra tarefas em raias finais inativas sem oferecê-las como destino', async () => {
+    listProjectTaskKanban.mockResolvedValue({ ...kanbanPayload(), stages: [
+      { id: 1, name: 'Aberta', is_active: true, tasks: [taskPayload()] },
+      { id: 9, name: 'Concluída antiga', is_active: false, is_final: true, tasks: [taskPayload({ id: 29, title: 'Histórica' })] },
+    ] })
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Concluída antiga (inativa)')
+    expect(wrapper.text()).toContain('Histórica')
+    wrapper.vm.startTaskDrag(wrapper.vm.taskStages[0].tasks[0], 1)
+    await wrapper.vm.completeTaskDrop(9)
+    expect(moveTask).not.toHaveBeenCalled()
+    await wrapper.findAll('[data-test="task-kanban-card"] button')[0].trigger('click')
+    await flushPromises()
+    const select = new DOMWrapper(document.body).find('select[aria-label^="Destino de"]')
+    expect(select.exists() ? select.text() : '').not.toContain('Concluída antiga')
+    wrapper.unmount()
+  })
+
+  it('solicita confirmação antes de concluir tarefa com subtarefas pendentes', async () => {
+    const task = { ...taskPayload(), subtasks_summary: { total: 1, pending: 1, completed: 0 } }
+    listProjectTaskKanban.mockResolvedValue({ ...kanbanPayload(), stages: [
+      { id: 1, name: 'Aberta', is_active: true, tasks: [task] },
+      { id: 3, name: 'Concluída', is_active: true, is_final: true, final_status: { slug: 'CONCLUIDA' }, tasks: [] },
+    ] })
+    const wrapper = mountView()
+    await flushPromises()
+    wrapper.vm.startTaskDrag(wrapper.vm.taskStages[0].tasks[0], 1)
+    await wrapper.vm.completeTaskDrop(3)
+    expect(moveTask).not.toHaveBeenCalled()
+    const modal = new DOMWrapper(document.body).get('[role="dialog"]')
+    expect(modal.text()).toContain('subtarefas pendentes')
+    await modal.findAll('button').find((button) => button.text() === 'Concluir mesmo assim').trigger('click')
+    await flushPromises()
+    expect(moveTask).toHaveBeenCalledWith(20, 3, true)
+    wrapper.unmount()
+  })
+
+  it('filtra o quadro por sprint', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Projeto: Projeto ERP | Sprint: Sprint-1')
+    await wrapper.get('#task-sprint-filter').setValue('11')
+    await flushPromises()
+    expect(listProjectTaskKanban).toHaveBeenLastCalledWith(10, { sprint_id: 11 })
+    expect(wrapper.text()).toContain('Projeto: Projeto ERP | Sprint: Sprint-1')
+  })
+
+  it('disponibiliza filtro incluindo sprints finalizadas sem permissão de sprints', async () => {
+    const wrapper = mountView(['projects.view', 'tasks.view'])
+    await flushPromises()
+    expect(listProjectSprints).not.toHaveBeenCalled()
+    expect(wrapper.find('section[aria-label="Sprints"]').exists()).toBe(false)
+    expect(wrapper.get('#task-sprint-filter').text()).toContain('Sprint-2')
+    await wrapper.get('#task-sprint-filter').setValue('13')
+    await flushPromises()
+    expect(listProjectTaskKanban).toHaveBeenLastCalledWith(10, { sprint_id: 13 })
+  })
+
+  it('mostra quando não existe sprint iniciada', async () => {
+    listProjectTaskKanban.mockResolvedValue({ ...kanbanPayload(), current_sprint: null })
+    const wrapper = mountView(['projects.view', 'tasks.view'])
+    await flushPromises()
+    expect(wrapper.text()).toContain('Projeto: Projeto ERP | Sprint: Nenhuma iniciada')
+  })
+
+  it('exige justificativa na modal antes de cancelar o projeto', async () => {
+    cancelProject.mockResolvedValue({ ...projectPayload(), status: { slug: 'CANCELADO', name: 'Cancelado' } })
+    const wrapper = mountView(['projects.view', 'projects.cancel', 'tasks.view'])
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Cancelar').trigger('click')
+    const modal = new DOMWrapper(document.body).get('[role="dialog"][aria-label="Cancelar projeto"]')
+    const submit = modal.findAll('button').find((button) => button.text() === 'Cancelar projeto')
+    expect(submit.element.disabled).toBe(true)
+    await modal.get('#project-cancellation-notes').setValue('Contrato encerrado')
+    await modal.get('form').trigger('submit')
+    await flushPromises()
+    expect(cancelProject).toHaveBeenCalledWith(10, { cancellation_notes: 'Contrato encerrado' })
+    expect(wrapper.text()).not.toContain('Nova Tarefa')
+    wrapper.unmount()
+  })
+
+  it('oculta operações de tarefas e sprints em projeto inativo', async () => {
+    getProject.mockResolvedValue({ ...projectPayload(), status: { slug: 'INATIVO', name: 'Inativo' } })
+    const wrapper = mountView(['projects.view', 'sprints.view', 'sprints.create', 'tasks.view', 'tasks.create', 'tasks.move'])
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Nova Tarefa')
+    expect(wrapper.text()).not.toContain('Nova sprint')
+    expect(wrapper.find('[data-test="task-kanban-card"]').attributes('draggable')).toBe('false')
+    wrapper.unmount()
   })
 
   it('move a tarefa pelo seletor dentro do detalhe', async () => {
@@ -262,23 +454,11 @@ describe('ProjectDetailView tasks', () => {
     wrapper.unmount()
   })
 
-  it('aponta para as tarefas ao receber bloqueio da RN22 e mantém o formulário', async () => {
-    listProcessStages.mockResolvedValue({ data: [{ id: 3, name: 'Revisão' }] })
-    moveProject.mockRejectedValueOnce({ response: { status: 422, data: {
-      message: 'Existem tarefas pendentes nesta etapa.',
-      errors: { to_process_stage_id: ['Existem tarefas pendentes nesta etapa.'] },
-    } } })
+  it('não oferece movimentação de etapa de projeto', async () => {
     const wrapper = mountView(['projects.view', 'projects.move', 'tasks.view'])
     await flushPromises()
-    await wrapper.findAll('button').find((button) => button.text() === 'Mover etapa').trigger('click')
-    await wrapper.get('#project_to_stage').setValue(3)
-    await wrapper.get('#project_move_justification').setValue('Pendência em revisão')
-    await wrapper.get('#project_to_stage').element.form.dispatchEvent(new Event('submit', { cancelable: true }))
-    await flushPromises()
-
-    expect(moveProject).toHaveBeenCalledWith(10, { to_process_stage_id: 3, justification: 'Pendência em revisão' })
-    expect(wrapper.get('[role="alert"] a').attributes('href')).toBe('#tarefas')
-    expect(wrapper.get('#project_move_justification').element.value).toBe('Pendência em revisão')
+    expect(wrapper.text()).not.toContain('Mover etapa')
+    expect(moveProject).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -474,7 +654,7 @@ describe('ProjectDetailView tasks', () => {
     expect(wrapper.find('[data-test="task-kanban-card"]').attributes('draggable')).toBe('false')
   })
 
-  const permissions = ['projects.view', 'tasks.view', 'tasks.create', 'tasks.update', 'attachments.view', 'attachments.upload', 'subtasks.view', 'subtasks.update', 'tasks.assign']
+  const permissions = ['projects.view', 'sprints.view', 'tasks.view', 'tasks.create', 'tasks.update', 'attachments.view', 'attachments.upload', 'subtasks.view', 'subtasks.update', 'tasks.assign']
   const body = () => new DOMWrapper(document.body)
   const button = (label) => body().findAll('button').find((item) => item.text() === label)
   const selectFiles = async (selector, files) => {
@@ -486,6 +666,7 @@ describe('ProjectDetailView tasks', () => {
     const wrapper = mountView(allowed)
     await flushPromises()
     await wrapper.findAll('button').find((item) => item.text() === 'Nova Tarefa').trigger('click')
+    await body().get('#task_sprint').setValue('11')
     await body().get('#task_title').setValue('Nova com anexos')
     return wrapper
   }
@@ -517,7 +698,7 @@ describe('ProjectDetailView tasks', () => {
   })
 
   it('permite criar sem permissao de upload e sem seletor de arquivos', async () => {
-    await openCreate(['projects.view', 'tasks.view', 'tasks.create'])
+    await openCreate(['projects.view', 'sprints.view', 'tasks.view', 'tasks.create'])
     expect(body().find('#task_create_attachments').exists()).toBe(false)
     await body().get('.task-form').trigger('submit')
     await flushPromises()

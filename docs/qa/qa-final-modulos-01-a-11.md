@@ -1,5 +1,7 @@
 # QA da v1.0.0 — Módulos 01 a 11
 
+> Registro histórico de QA: as verificações de etapas e Kanban de projetos refletem o modelo anterior. Consulte os módulos atuais de [Projetos](../modules/03-projetos.md) e [Tarefas](../modules/07-tarefas.md).
+
 **Parecer técnico atual — REPROVADO para encerramento do Módulo 11.** A regressão automatizada, o build e a instalação limpa do banco passaram. O aceite integral ainda depende do fluxo completo em navegador, da verificação funcional integrada no ambiente de homologação e dos ensaios operacionais abaixo.
 
 ## Baseline e regressão em 2 de dezembro de 2026

@@ -1,5 +1,7 @@
 # Atelie Tech - Modelo de Dados MVP
 
+> Documento histórico: as descrições de etapas, iterações, RN22 e Kanban de projetos abaixo foram substituídas pelo modelo atual. Consulte [Projetos](modules/03-projetos.md), [Tarefas](modules/07-tarefas.md) e [Dashboard](modules/10-dashboard-visao-gerencial.md). Os campos legados continuam no banco para preservar o histórico.
+
 Fonte funcional consolidada:
 
 - `docs/01-especificacao-mvp.md`

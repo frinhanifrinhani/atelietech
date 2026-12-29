@@ -31,6 +31,7 @@ class RolePermissionSeeder extends Seeder
         'clients.inactivate',
         'clients.delete',
         'projects.view',
+        'projects.history',
             'projects.participants',
         'projects.create',
         'projects.update',
@@ -40,14 +41,22 @@ class RolePermissionSeeder extends Seeder
         'projects.cancel',
         'projects.inactivate',
         'projects.delete',
+        'sprints.view',
+        'sprints.history',
+        'sprints.create',
+        'sprints.update',
+        'sprints.start',
+        'sprints.finish',
         'process_stages.view',
         'process_stages.create',
         'process_stages.update',
         'process_stages.reorder',
         'process_stages.inactivate',
         'tasks.view',
+        'tasks.history',
         'tasks.create',
         'tasks.update',
+        'tasks.transfer_sprint',
         'tasks.assign',
         'tasks.move',
         'tasks.delete',
@@ -147,8 +156,12 @@ class RolePermissionSeeder extends Seeder
 
             foreach (self::MATRIX as $roleSlug => $permissionSlugs) {
                 if ($roles[$roleSlug]->wasRecentlyCreated) {
+                    $sprintPermissions = in_array('projects.view', $permissionSlugs, true) ? ['sprints.view'] : [];
+                    if (in_array('projects.update', $permissionSlugs, true)) {
+                        array_push($sprintPermissions, 'sprints.create', 'sprints.update', 'sprints.start', 'sprints.finish');
+                    }
                     $roles[$roleSlug]->permissions()->sync(
-                        $permissions->only([...$permissionSlugs, 'dashboard.view', 'kanban.view'])->pluck('id')->all()
+                        $permissions->only([...$permissionSlugs, ...$sprintPermissions, 'dashboard.view', 'kanban.view'])->pluck('id')->all()
                     );
                 }
             }

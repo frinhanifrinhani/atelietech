@@ -32,44 +32,28 @@ class ProjectManagementTest extends TestCase
         ]);
     }
 
-    public function test_project_can_be_created_with_initial_status_stage_iteration_movement_and_audit(): void
+    public function test_project_can_be_created_without_any_active_process_stage(): void
     {
         $admin = $this->createUser('administrador-geral');
         $client = $this->createClient();
-        $initialStage = ProcessStage::query()->orderBy('sort_order')->orderBy('id')->firstOrFail();
+        ProcessStage::query()->update(['is_active' => false]);
 
-        $this
-            ->actingAs($admin, 'sanctum')
+        $response = $this->actingAs($admin, 'sanctum')
             ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $client->id]))
-            ->assertCreated()
-            ->assertJsonPath('message', 'Projeto cadastrado com sucesso.')
-            ->assertJsonPath('data.name', 'Projeto Teste')
-            ->assertJsonPath('data.client.id', $client->id)
-            ->assertJsonPath('data.status.entity_type', 'PROJECT')
-            ->assertJsonPath('data.status.slug', 'ATIVO')
-            ->assertJsonPath('data.current_process_stage.id', $initialStage->id)
-            ->assertJsonPath('data.iteration_number', 1)
-            ->assertJsonMissing(['status_id', 'current_process_stage_id']);
+            ->assertCreated()->assertJsonPath('data.status.slug', 'ATIVO')
+            ->assertJsonPath('data.current_process_stage', null);
+        $this->assertDatabaseMissing('project_stage_movements', ['project_id' => $response->json('data.id')]);
+    }
 
-        $project = Project::query()->where('name', 'Projeto Teste')->firstOrFail();
-
-        $this->assertSame('PROJECT', $project->status->entity_type);
-        $this->assertSame('ATIVO', $project->status->slug);
-        $this->assertSame(1, $project->iteration_number);
-        $this->assertSame($initialStage->id, $project->current_process_stage_id);
-        $this->assertDatabaseHas('project_stage_movements', [
-            'project_id' => $project->id,
-            'iteration_number' => 1,
-            'from_process_stage_id' => null,
-            'to_process_stage_id' => $initialStage->id,
-            'moved_by_user_id' => $admin->id,
-        ]);
-        $this->assertDatabaseHas('audit_logs', [
-            'operation' => 'CREATE',
-            'entity_type' => 'PROJECT',
-            'entity_id' => $project->id,
-            'user_id' => $admin->id,
-        ]);
+    public function test_legacy_project_stage_and_kanban_routes_are_unavailable(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $this->actingAs($admin, 'sanctum');
+        $this->getJson('/api/v1/process-stages')->assertNotFound();
+        $this->getJson('/api/v1/projects/kanban')->assertNotFound();
+        $this->postJson("/api/v1/projects/{$project->id}/move", [])->assertNotFound();
+        $this->postJson("/api/v1/projects/{$project->id}/start-iteration", [])->assertNotFound();
     }
 
     public function test_project_creation_rejects_required_fields_external_controlled_fields_and_missing_stage(): void
@@ -94,13 +78,7 @@ class ProjectManagementTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['status_id', 'current_process_stage_id', 'iteration_number']);
 
-        ProcessStage::query()->update(['is_active' => false]);
 
-        $this
-            ->actingAs($admin, 'sanctum')
-            ->postJson('/api/v1/projects', $this->validPayload(['client_id' => $client->id]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('current_process_stage_id');
     }
 
     public function test_project_creation_requires_active_not_deleted_client(): void
@@ -180,9 +158,6 @@ class ProjectManagementTest extends TestCase
         $this->actingAs($developer, 'sanctum')->postJson('/api/v1/projects', $this->validPayload(['client_id' => $client->id]))->assertForbidden();
         $this->actingAs($developer, 'sanctum')->patchJson("/api/v1/projects/{$project->id}", ['name' => 'Sem Permissao'])->assertForbidden();
         $this->actingAs($manager, 'sanctum')->patchJson("/api/v1/projects/{$project->id}/status", ['status' => 'INATIVO'])->assertForbidden();
-        $this->actingAs($developer, 'sanctum')->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])->assertForbidden();
-        $this->actingAs($scrumMaster, 'sanctum')->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])->assertOk();
-        $this->actingAs($developer, 'sanctum')->postJson("/api/v1/projects/{$project->id}/start-iteration")->assertForbidden();
         $this->actingAs($developer, 'sanctum')->deleteJson("/api/v1/projects/{$project->id}")->assertForbidden();
     }
 
@@ -254,129 +229,6 @@ class ProjectManagementTest extends TestCase
         $this->assertSame(2, AuditLog::query()->where('entity_type', 'PROJECT')->where('operation', 'UPDATE')->count());
     }
 
-    public function test_project_can_move_between_active_stages_with_jumps_returns_history_and_iteration(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $project = $this->createProject();
-        $implementation = ProcessStage::query()->where('name', 'Implementação')->firstOrFail();
-        $diagnosis = ProcessStage::query()->where('name', 'Diagnóstico')->firstOrFail();
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $implementation->id])
-            ->assertOk()
-            ->assertJsonPath('data.current_process_stage.id', $implementation->id)
-            ->assertJsonPath('data.iteration_number', 1);
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $diagnosis->id])
-            ->assertOk()
-            ->assertJsonPath('data.current_process_stage.id', $diagnosis->id);
-
-        $this->assertDatabaseHas('project_stage_movements', [
-            'project_id' => $project->id,
-            'iteration_number' => 1,
-            'from_process_stage_id' => $project->current_process_stage_id,
-            'to_process_stage_id' => $implementation->id,
-            'moved_by_user_id' => $admin->id,
-        ]);
-        $this->assertSame(2, ProjectStageMovement::query()->where('project_id', $project->id)->count());
-        $this->assertDatabaseHas('audit_logs', ['operation' => 'MOVE', 'entity_type' => 'PROJECT', 'entity_id' => $project->id]);
-    }
-
-    public function test_project_move_rejects_inactive_same_and_missing_stage_without_partial_update(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $project = $this->createProject();
-        $inactiveStage = ProcessStage::query()->where('name', 'Design')->firstOrFail();
-        $inactiveStage->update(['is_active' => false]);
-        $originalStageId = $project->current_process_stage_id;
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $project->current_process_stage_id])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('to_process_stage_id');
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $inactiveStage->id])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('to_process_stage_id');
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => 999999])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('to_process_stage_id');
-
-        $this->assertSame($originalStageId, $project->refresh()->current_process_stage_id);
-        $this->assertSame(0, ProjectStageMovement::query()->where('project_id', $project->id)->count());
-    }
-
-    public function test_project_can_start_new_iteration_and_preserve_previous_history(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $project = $this->createProject();
-        $implementation = ProcessStage::query()->where('name', 'Implementação')->firstOrFail();
-        $initialStage = ProcessStage::query()->orderBy('sort_order')->orderBy('id')->firstOrFail();
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $implementation->id])
-            ->assertOk();
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/start-iteration")
-            ->assertOk()
-            ->assertJsonPath('data.iteration_number', 2)
-            ->assertJsonPath('data.current_process_stage.id', $initialStage->id)
-            ->assertJsonPath('data.status.slug', 'ATIVO');
-
-        $this->assertDatabaseHas('project_stage_movements', [
-            'project_id' => $project->id,
-            'iteration_number' => 1,
-            'to_process_stage_id' => $implementation->id,
-        ]);
-        $this->assertDatabaseHas('project_stage_movements', [
-            'project_id' => $project->id,
-            'iteration_number' => 2,
-            'from_process_stage_id' => $implementation->id,
-            'to_process_stage_id' => $initialStage->id,
-        ]);
-        $this->assertDatabaseHas('audit_logs', ['operation' => 'START_ITERATION', 'entity_type' => 'PROJECT', 'entity_id' => $project->id]);
-    }
-
-    public function test_completed_project_returns_to_active_when_new_iteration_starts(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $project = $this->createProject(['status_id' => $this->projectStatusId('CONCLUIDO')]);
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/start-iteration")
-            ->assertOk()
-            ->assertJsonPath('data.status.slug', 'ATIVO')
-            ->assertJsonPath('data.iteration_number', 2);
-    }
-
-    public function test_canceled_inactive_and_soft_deleted_projects_do_not_start_new_iteration(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $canceled = $this->createProject(['status_id' => $this->projectStatusId('CANCELADO')]);
-        $inactive = $this->createProject(['status_id' => $this->projectStatusId('INATIVO'), 'name' => 'Projeto Inativo']);
-        $deleted = $this->createProject(['name' => 'Projeto Excluido']);
-        $deleted->delete();
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$canceled->id}/start-iteration")
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('project');
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$inactive->id}/start-iteration")
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('project');
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$deleted->id}/start-iteration")
-            ->assertNotFound();
-    }
-
     public function test_project_can_be_completed_and_canceled_with_audit(): void
     {
         $admin = $this->createUser('administrador-geral');
@@ -395,24 +247,6 @@ class ProjectManagementTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', ['operation' => 'COMPLETE', 'entity_type' => 'PROJECT', 'entity_id' => $project->id]);
         $this->assertDatabaseHas('audit_logs', ['operation' => 'CANCEL', 'entity_type' => 'PROJECT', 'entity_id' => $cancelable->id]);
-    }
-
-    public function test_project_movements_endpoint_returns_history_groupable_by_iteration(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $project = $this->createProject();
-        $destination = ProcessStage::query()->where('name', 'Diagnóstico')->firstOrFail();
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
-            ->assertOk();
-
-        $this->actingAs($admin, 'sanctum')
-            ->getJson("/api/v1/projects/{$project->id}/movements")
-            ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.iteration_number', 1)
-            ->assertJsonPath('data.0.to_process_stage.name', 'Diagnóstico');
     }
 
     public function test_project_soft_delete_hides_record_and_generates_audit(): void
@@ -495,73 +329,6 @@ class ProjectManagementTest extends TestCase
         ]);
     }
 
-    public function test_project_kanban_endpoint_returns_active_stages_filtered_projects_and_authorization(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $developer = $this->createUser('desenvolvedor');
-        $alphaClient = $this->createClient(['company_name' => 'Alpha Cliente']);
-        $betaClient = $this->createClient([
-            'company_name' => 'Beta Consultoria',
-            'document_type' => 'CNPJ',
-            'document_number' => '11222333000181',
-            'email' => 'beta.kanban@example.com',
-        ]);
-        $planning = ProcessStage::query()->where('name', 'Planejamento')->firstOrFail();
-        $diagnosis = ProcessStage::query()->where('name', 'Diagnóstico')->firstOrFail();
-        $inactiveStage = ProcessStage::query()->where('name', 'Design')->firstOrFail();
-        $inactiveStage->update(['is_active' => false]);
-
-        $active = $this->createProject([
-            'name' => 'Portal Alpha',
-            'client_id' => $alphaClient->id,
-            'current_process_stage_id' => $planning->id,
-            'iteration_number' => 2,
-        ]);
-        $inactive = $this->createProject([
-            'name' => 'Backoffice Beta',
-            'client_id' => $betaClient->id,
-            'current_process_stage_id' => $diagnosis->id,
-            'status_id' => $this->projectStatusId('INATIVO'),
-        ]);
-        $deleted = $this->createProject([
-            'name' => 'Projeto Excluido Kanban',
-            'current_process_stage_id' => $diagnosis->id,
-        ]);
-        $deleted->delete();
-
-        $this->getJson('/api/v1/projects/kanban')->assertUnauthorized();
-        $this->actingAs($developer, 'sanctum')->getJson('/api/v1/projects/kanban')->assertOk();
-        $boardPermission = \App\Models\Permission::query()->where('slug', 'kanban.view')->value('id');
-        $developer->role->permissions()->detach($boardPermission);
-        $developer->unsetRelation('role');
-        $this->getJson('/api/v1/projects/kanban')->assertForbidden();
-        $this->getJson('/api/v1/projects')->assertOk();
-
-        $response = $this->actingAs($admin, 'sanctum')
-            ->getJson('/api/v1/projects/kanban')
-            ->assertOk()
-            ->assertJsonPath('data.stages.0.id', $planning->id)
-            ->assertJsonPath('data.stages.0.projects.0.id', $active->id)
-            ->assertJsonPath('data.stages.0.projects.0.client.company_name', 'Alpha Cliente')
-            ->assertJsonPath('data.stages.0.projects.0.status.slug', 'ATIVO')
-            ->assertJsonPath('data.stages.0.projects.0.iteration_number', 2);
-
-        $stages = collect($response->json('data.stages'))->keyBy('id');
-        $visibleProjectIds = $stages->flatMap(fn (array $stage): array => collect($stage['projects'])->pluck('id')->all())->all();
-        $this->assertFalse($stages->has($inactiveStage->id));
-        $this->assertNotContains($inactive->id, $visibleProjectIds);
-        $this->assertNotContains($deleted->id, $visibleProjectIds);
-        $this->assertSame([$active->id], collect($stages[$planning->id]['projects'])->pluck('id')->all());
-        $this->assertSame([], collect($stages[$diagnosis->id]['projects'])->pluck('id')->all());
-
-        $filtered = $this->actingAs($admin, 'sanctum')
-            ->getJson("/api/v1/projects/kanban?status=INATIVO&client_id={$betaClient->id}&search=Beta")
-            ->assertOk()
-            ->json('data.stages');
-
-        $filteredByStage = collect($filtered)->keyBy('id');
-        $this->assertSame([$inactive->id], collect($filteredByStage[$diagnosis->id]['projects'])->pluck('id')->all());
-    }
     public function test_participant_membership_controls_project_visibility_and_management(): void
     {
         $admin = $this->createUser('administrador-geral');

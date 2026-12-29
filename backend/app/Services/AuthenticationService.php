@@ -40,7 +40,8 @@ class AuthenticationService
 
         return [
             'user' => $user,
-            'token' => $user->createToken('api-token')->plainTextToken,
+            'token' => ($token = $user->createToken('api-token', ['*'], now()->addMinutes(60)))->plainTextToken,
+            'expires_at' => $token->accessToken->expires_at->toISOString(),
             'permissions' => $this->authorization->effectivePermissions($user),
         ];
     }
@@ -81,7 +82,8 @@ class AuthenticationService
 
         return [
             'user' => $updated,
-            'token' => $updated->createToken('api-token')->plainTextToken,
+            'token' => ($token = $updated->createToken('api-token', ['*'], now()->addMinutes(60)))->plainTextToken,
+            'expires_at' => $token->accessToken->expires_at->toISOString(),
             'permissions' => $this->authorization->effectivePermissions($updated),
         ];
     }
@@ -128,7 +130,8 @@ class AuthenticationService
 
         return [
             'user' => $updated,
-            'token' => $updated->createToken('api-token')->plainTextToken,
+            'token' => ($token = $updated->createToken('api-token', ['*'], now()->addMinutes(60)))->plainTextToken,
+            'expires_at' => $token->accessToken->expires_at->toISOString(),
             'permissions' => $this->authorization->effectivePermissions($updated),
         ];
     }

@@ -58,9 +58,10 @@ describe('DashboardView', () => {
 
     expect(getDashboard).toHaveBeenCalledTimes(1)
     expect(wrapper.findAll('.metric-value').map((card) => card.text())).toEqual(['4', '12', '5', '7', '3', '24'])
-    for (const label of ['Clientes ativos', 'Projetos ativos', 'Projetos concluídos', 'Tarefas abertas', 'Tarefas em andamento', 'Tarefas concluídas', 'Projetos por Etapa', 'Tarefas por Status', 'Design', 'Cancelada', 'Empresa A', 'Planejamento', 'Kanban']) {
+    for (const label of ['Clientes ativos', 'Projetos ativos', 'Projetos concluídos', 'Tarefas abertas', 'Tarefas em andamento', 'Tarefas concluídas', 'Tarefas por Status', 'Cancelada', 'Empresa A']) {
       expect(wrapper.text()).toContain(label)
     }
+    expect(wrapper.text()).not.toContain('Projetos por Etapa')
     expect(wrapper.text()).not.toContain('Usuarios')
     expect(wrapper.get('a[href="projects.show"][data-project-id="9"]').text()).toBe('Portal Cliente')
     expect(wrapper.get('a[href="projects.index"]').text()).toBe('Ver todos os projetos')

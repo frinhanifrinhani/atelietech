@@ -17,6 +17,7 @@ class TaskRepository
     private const RELATIONS = [
         'project.client',
         'project.status',
+        'sprint',
         'processStage',
         'workflowStage.finalStatus',
         'status',
@@ -41,19 +42,21 @@ class TaskRepository
     /** @param array<string, mixed> $filters */
     public function kanban(Project $project, array $filters = []): Collection
     {
+        $filterTasks = function ($query) use ($project, $filters): void {
+            $query->where('project_id', $project->id);
+            $this->applyFilters($query, $filters);
+        };
+
         return TaskWorkflowStage::query()
-            ->where('is_active', true)
-            ->with(['tasks' => function ($query) use ($project, $filters): void {
-                $this->withSubtaskCounts($query->with(self::RELATIONS))
-                    ->where('project_id', $project->id);
-
-                $filters = array_merge([
-                    'project_id' => $project->id,
-                    'iteration_number' => $project->iteration_number,
-                    'process_stage_id' => $project->current_process_stage_id,
-                ], $filters);
-
-                $this->applyFilters($query, $filters);
+            ->with('finalStatus')
+            ->where(function ($query) use ($filterTasks): void {
+                $query->where('is_active', true)->orWhere(function ($inactive) use ($filterTasks): void {
+                    $inactive->where('is_active', false)->where('is_final', true)->whereHas('tasks', $filterTasks);
+                });
+            })
+            ->with(['tasks' => function ($query) use ($filterTasks): void {
+                $this->withSubtaskCounts($query->with(self::RELATIONS));
+                $filterTasks($query);
                 $query->orderBy('opened_at')->orderBy('id');
             }])
             ->orderBy('sort_order')
@@ -157,7 +160,7 @@ class TaskRepository
     /** @param array<string, mixed> $filters */
     private function applyFilters($query, array $filters): void
     {
-        foreach (['project_id', 'process_stage_id', 'iteration_number', 'current_workflow_stage_id', 'responsible_user_id'] as $field) {
+        foreach (['project_id', 'sprint_id', 'current_workflow_stage_id', 'responsible_user_id'] as $field) {
             $value = (int) ($filters[$field] ?? 0);
             if ($value > 0) {
                 $query->where($field, $value);

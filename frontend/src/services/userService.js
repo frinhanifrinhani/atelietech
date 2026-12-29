@@ -1,5 +1,10 @@
 import { api } from './api'
 
+export async function listTaskAssignees(projectId) {
+  const { data } = await api.get(`/projects/${projectId}/task-assignees`)
+  return data.data
+}
+
 export async function listUsers(params = {}) {
   const { data } = await api.get('/users', { params })
   return data

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\ProcessStage;
 use App\Models\Project;
 use App\Models\Status;
 use App\Models\User;
@@ -58,11 +57,6 @@ class DashboardService
         return [
             'active' => (int) $counts->get(Status::PROJECT_ACTIVE, 0),
             'completed' => (int) $counts->get(Status::PROJECT_COMPLETED, 0),
-            'by_stage' => $this->repository->projectsByStage()->map(fn (ProcessStage $stage): array => [
-                'id' => $stage->id,
-                'name' => $stage->name,
-                'count' => (int) $stage->count,
-            ]),
             'has_more' => $recent->count() > self::PROJECT_LIMIT,
             'recent' => $recent->take(self::PROJECT_LIMIT)->map(fn (Project $project): array => [
                 'id' => $project->id,
