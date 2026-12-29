@@ -60,6 +60,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
 
         Route::get('projects', [ProjectController::class, 'index'])->middleware('permission:projects.view');
         Route::get('projects/{project}/tasks/kanban', [TaskController::class, 'kanban'])->middleware('permission:tasks.view');
+        Route::get('projects/{project}/sprints', [\App\Http\Controllers\Api\SprintController::class, 'index'])->middleware(['permission:projects.view', 'permission:sprints.view']);
+        Route::get('projects/{project}/task-sprints', [\App\Http\Controllers\Api\SprintController::class, 'taskOptions'])->middleware(['permission:projects.view', 'permission:tasks.create,tasks.update']);
+        Route::post('projects/{project}/sprints', [\App\Http\Controllers\Api\SprintController::class, 'store'])->middleware('permission:sprints.create');
+        Route::patch('projects/{project}/sprints/{sprint}', [\App\Http\Controllers\Api\SprintController::class, 'update'])->middleware('permission:sprints.update');
+        Route::patch('projects/{project}/sprints/{sprint}/status', [\App\Http\Controllers\Api\SprintController::class, 'status'])->middleware('permission:sprints.start,sprints.finish');
         Route::get('projects/{project}/task-assignees', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'taskAssignees'])->middleware(['permission:projects.view', 'permission:tasks.create,tasks.assign,subtasks.create,subtasks.assign']);
         Route::post('projects', [ProjectController::class, 'store'])->middleware('permission:projects.create');
         Route::get('projects/{project}/participants', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'index'])->middleware(['permission:projects.view', 'permission:projects.participants']);

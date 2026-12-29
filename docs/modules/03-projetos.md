@@ -24,4 +24,4 @@ A listagem permite consultar projetos, filtrar por cliente e status e abrir o de
 
 Os campos legados `projects.current_process_stage_id` e `iteration_number`, as tabelas de etapas e o histórico de movimentações permanecem no banco. Novos projetos não recebem etapa e não geram movimento inicial. O número de iteração permanece como dado interno de compatibilidade; não há ação de iniciar nova iteração na interface ou API. A preservação não recria nem apaga o histórico existente.
 
-Veja [Tarefas](07-tarefas.md), [Fluxo das tarefas](06-configuracao-fluxo-tarefas.md) e [Dashboard](10-dashboard-visao-gerencial.md).
+Cada projeto pode ter sprints sequenciais para organizar suas tarefas. Consulte [Sprints por projeto](12-sprints.md), [Tarefas](07-tarefas.md), [Fluxo das tarefas](06-configuracao-fluxo-tarefas.md) e [Dashboard](10-dashboard-visao-gerencial.md).

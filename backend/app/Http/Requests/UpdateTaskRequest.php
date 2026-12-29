@@ -16,6 +16,7 @@ class UpdateTaskRequest extends FormRequest
         return [
             'title' => ['sometimes', 'required', 'string', 'max:200'],
             'description' => ['nullable', 'string'],
+            'sprint_id' => ['sometimes', 'required', 'integer', 'exists:sprints,id'],
             'project_id' => ['prohibited'],
             'process_stage_id' => ['prohibited'],
             'iteration_number' => ['prohibited'],

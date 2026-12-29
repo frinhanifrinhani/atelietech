@@ -17,6 +17,7 @@ class TaskRepository
     private const RELATIONS = [
         'project.client',
         'project.status',
+        'sprint',
         'processStage',
         'workflowStage.finalStatus',
         'status',
@@ -155,7 +156,7 @@ class TaskRepository
     /** @param array<string, mixed> $filters */
     private function applyFilters($query, array $filters): void
     {
-        foreach (['project_id', 'current_workflow_stage_id', 'responsible_user_id'] as $field) {
+        foreach (['project_id', 'sprint_id', 'current_workflow_stage_id', 'responsible_user_id'] as $field) {
             $value = (int) ($filters[$field] ?? 0);
             if ($value > 0) {
                 $query->where($field, $value);

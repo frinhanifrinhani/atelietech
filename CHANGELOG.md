@@ -1,5 +1,11 @@
 # Changelog
 
+## Sprints por projeto
+
+- Numeração automática, descrição, datas e status de planejamento, iniciada e finalizada.
+- Associação obrigatória de tarefas a sprints e filtro no Kanban; finalização bloqueada por tarefas não concluídas.
+- Migração das tarefas existentes para Sprint-0 de cada projeto, com datas inicialmente vazias.
+
 ## Alterações locais — projetos e tarefas
 
 - Projetos usam os status Ativo, Inativo, Cancelado e Concluído; etapas e Kanban de projetos deixaram de ser operacionais.

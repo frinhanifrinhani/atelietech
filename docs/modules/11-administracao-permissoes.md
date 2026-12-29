@@ -7,6 +7,11 @@ As ações `users.create`, `users.update` e `users.activate` continuam reservada
 | Permissão | Efeito |
 | --- | --- |
 | `dashboard.view` | Exibe o Dashboard no menu e permite acesso à página e à API. Os módulos autorizados determinam quais indicadores aparecem. |
+| `sprints.view` | Permite visualizar a seção e a lista completa de sprints de projetos acessíveis, em conjunto com `projects.view`. A seleção de sprint nas tarefas usa as permissões de tarefas. |
+| `sprints.create` | Permite criar sprints em projetos acessíveis. |
+| `sprints.update` | Permite editar objetivo e datas de sprints. |
+| `sprints.start` | Permite iniciar sprints em planejamento. |
+| `sprints.finish` | Permite finalizar sprints iniciadas, respeitando as regras de tarefas pendentes. |
 | `clients.view` | Libera o filtro por cliente em Projetos. |
 
 O Kanban de tarefas dentro do projeto usa as [permissões de tarefas](07-tarefas.md). As permissões legadas de Kanban de projetos, movimentação, iteração e etapas de processo ficam ocultas na interface de administração, mantendo os registros existentes.

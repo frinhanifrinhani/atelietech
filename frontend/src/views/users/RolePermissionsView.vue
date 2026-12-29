@@ -6,14 +6,14 @@ import { api, extractErrorMessage } from '@/services/api'
 
 const groupNames = {
   dashboard: 'Dashboard', kanban: 'Kanban', users: 'Usuários', clients: 'Clientes', projects: 'Projetos',
-  process_stages: 'Etapas do processo', tasks: 'Tarefas', subtasks: 'Subtarefas',
+  process_stages: 'Etapas do processo', sprints: 'Sprints', tasks: 'Tarefas', subtasks: 'Subtarefas',
   task_workflow_stages: 'Fluxo das tarefas', attachments: 'Anexos',
 }
 const actionNames = {
   participants: 'Acessar participantes do projeto', projects: 'Gerenciar projetos do usuário',
   view: 'Visualizar', create: 'Criar', update: 'Editar', activate: 'Alterar situação',
   inactivate: 'Inativar', delete: 'Excluir', move: 'Mover', start_iteration: 'Iniciar iteração',
-  complete: 'Concluir', cancel: 'Cancelar', reorder: 'Reordenar', assign: 'Atribuir', upload: 'Enviar',
+  complete: 'Concluir', cancel: 'Cancelar', start: 'Iniciar', finish: 'Finalizar', reorder: 'Reordenar', assign: 'Atribuir', upload: 'Enviar',
 }
 
 const roles = ref([])

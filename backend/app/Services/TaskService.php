@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Project;
+use App\Models\Sprint;
 use App\Models\Status;
 use App\Models\Task;
 use App\Models\TaskWorkflowStage;
@@ -67,6 +68,8 @@ class TaskService
 
         return DB::transaction(function () use ($data, $user): Task {
             $project = $this->activeProject((int) $data['project_id']);
+            Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
+            $sprint = $this->eligibleSprint($project, (int) $data['sprint_id']);
             $workflowStage = $this->initialWorkflowStage();
             $status = $this->taskStatus(Status::TASK_OPEN);
             $responsibleId = array_key_exists('responsible_user_id', $data) && $data['responsible_user_id']
@@ -81,6 +84,7 @@ class TaskService
             $task = $this->tasks->create([
                 'task_code' => $this->tasks->nextTaskCode(),
                 'project_id' => $project->id,
+                'sprint_id' => $sprint->id,
                 'iteration_number' => $project->iteration_number,
                 'current_workflow_stage_id' => $workflowStage->id,
                 'status_id' => $status->id,
@@ -109,8 +113,13 @@ class TaskService
         unset($data['project_id'], $data['process_stage_id'], $data['iteration_number'], $data['current_workflow_stage_id'], $data['status_id'], $data['opened_at'], $data['due_date'], $data['started_at'], $data['completed_at']);
 
         return DB::transaction(function () use ($task, $data, $user): Task {
+            Project::query()->whereKey($task->project_id)->lockForUpdate()->firstOrFail();
+            $sprintId = array_key_exists('sprint_id', $data)
+                ? $this->eligibleSprint($task->project, (int) $data['sprint_id'])->id
+                : $task->sprint_id;
             $before = $this->auditState($task);
             $updated = $this->tasks->update($task, [
+                'sprint_id' => $sprintId,
                 'title' => $data['title'] ?? $task->title,
                 'description' => array_key_exists('description', $data) ? $data['description'] : $task->description,
             ]);
@@ -124,11 +133,16 @@ class TaskService
     public function move(Task $task, int $workflowStageId, ?User $user): Task
     {
         return DB::transaction(function () use ($task, $workflowStageId, $user): Task {
+            Project::query()->whereKey($task->project_id)->lockForUpdate()->firstOrFail();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail()->load(['workflowStage.finalStatus', 'status']);
             $destination = TaskWorkflowStage::query()->with('finalStatus')->whereKey($workflowStageId)->first();
 
             if (! $destination || ! $destination->is_active) {
                 throw ValidationException::withMessages(['current_workflow_stage_id' => ['A raia de destino deve existir e estar ativa.']]);
+            }
+
+            if ($task->sprint?->status === 'FINALIZADA' && $destination->finalStatus?->slug !== Status::TASK_COMPLETED) {
+                throw ValidationException::withMessages(['current_workflow_stage_id' => ['Uma tarefa de sprint finalizada não pode voltar a ficar pendente.']]);
             }
 
             if ($task->current_workflow_stage_id === $destination->id) {
@@ -269,6 +283,16 @@ class TaskService
         return $project;
     }
 
+    private function eligibleSprint(Project $project, int $sprintId): Sprint
+    {
+        $sprint = Sprint::query()->whereKey($sprintId)->where('project_id', $project->id)
+            ->whereIn('status', ['PLANEJAMENTO', 'INICIADA'])->first();
+        if (! $sprint) {
+            throw ValidationException::withMessages(['sprint_id' => ['Selecione uma sprint em planejamento ou iniciada deste projeto.']]);
+        }
+        return $sprint;
+    }
+
     private function initialWorkflowStage(): TaskWorkflowStage
     {
         $stage = TaskWorkflowStage::query()->initial()->first();
@@ -310,6 +334,7 @@ class TaskService
             'id' => $task->id,
             'task_code' => $task->task_code,
             'project_id' => $task->project_id,
+            'sprint_id' => $task->sprint_id,
             'process_stage_id' => $task->process_stage_id,
             'iteration_number' => $task->iteration_number,
             'current_workflow_stage_id' => $task->current_workflow_stage_id,

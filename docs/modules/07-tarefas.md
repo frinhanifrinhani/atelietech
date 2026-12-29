@@ -107,6 +107,8 @@ Constraints e indices:
 
 ## Criacao
 
+Cada tarefa nova exige `sprint_id` de uma sprint do projeto em planejamento ou iniciada. Tarefas existentes são vinculadas à Sprint-0 pela migração. Veja [Sprints por projeto](12-sprints.md).
+
 Endpoint:
 
 ```http
@@ -122,6 +124,7 @@ tasks.create
 Campos aceitos:
 
 - `project_id`
+- `sprint_id`
 - `title`
 - `description`
 - `responsible_user_id`
@@ -415,6 +418,5 @@ Subtarefas e anexos estao implementados em seus respectivos modulos. Permanecem 
 - prioridades;
 - labels;
 - estimativas;
-- sprints.
 
 

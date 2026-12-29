@@ -1,5 +1,7 @@
 <script setup>
 import StageMoveControl from '@/components/StageMoveControl.vue'
+import ProjectSprints from '@/components/ProjectSprints.vue'
+import { listProjectSprints, listTaskSprints } from '@/services/sprintService'
 import vDialogFocus from '@/components/dialogFocus'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -101,6 +103,13 @@ async function changeParticipant(userId, remove = false) {
   finally { participantBusy.value = false }
 }
 const project = ref(null)
+const sprints = ref([])
+const taskSprints = ref([])
+const filterSprints = ref([])
+const selectedSprintId = ref('')
+const currentSprintLabel = ref('Não informada')
+const sprintError = ref('')
+const taskSprintError = ref('')
 const stages = ref([])
 const movements = ref([])
 const loading = ref(false)
@@ -119,6 +128,13 @@ const taskMessage = ref('')
 const taskSuccess = ref('')
 const showTaskForm = ref(false)
 const selectedTask = ref(null)
+const movingToSprint = ref(false)
+const nextTaskSprint = computed(() => {
+  const number = selectedTask.value?.sprint?.number
+  if (!Number.isInteger(number)) return null
+  return taskSprints.value.filter((sprint) => ['PLANEJAMENTO', 'INICIADA'].includes(sprint.status) && Number.isInteger(sprint.number) && sprint.number > number)
+    .sort((a, b) => a.number - b.number)[0] || null
+})
 const taskDraft = reactive({ title: '', description: '' })
 const taskOriginal = reactive({ title: '', description: '' })
 const taskDirty = computed(() => taskDraft.title !== taskOriginal.title || taskDraft.description !== taskOriginal.description)
@@ -303,12 +319,64 @@ async function loadTasks() {
   taskMessage.value = ''
 
   try {
-    const response = await listProjectTaskKanban(project.value.id)
+    const response = await listProjectTaskKanban(project.value.id, selectedSprintId.value ? { sprint_id: selectedSprintId.value } : {})
+    currentSprintLabel.value = response.current_sprint?.name || 'Nenhuma iniciada'
+    filterSprints.value = response.sprint_filter_options || []
     taskStages.value = (response.stages || []).map((stage) => ({ ...stage, tasks: stage.tasks || [] }))
   } catch (error) {
+    currentSprintLabel.value = 'Não disponível'
     taskMessage.value = extractErrorMessage(error, 'Nao foi possivel carregar tarefas.')
   } finally {
     loadingTasks.value = false
+  }
+}
+
+async function loadSprints() {
+  if (!project.value || !auth.hasPermission('sprints.view')) return
+  try {
+    sprints.value = await listProjectSprints(project.value.id)
+    sprintError.value = ''
+  } catch (error) {
+    sprintError.value = extractErrorMessage(error, 'Não foi possível carregar as sprints.')
+  }
+}
+
+async function loadTaskSprints() {
+  if (!project.value || (!auth.hasPermission('tasks.create') && !auth.hasPermission('tasks.update'))) return
+  try {
+    taskSprints.value = await listTaskSprints(project.value.id)
+    taskSprintError.value = ''
+  } catch (error) {
+    taskSprints.value = []
+    taskSprintError.value = extractErrorMessage(error, 'Não foi possível carregar as sprints para as tarefas.')
+  }
+}
+
+async function refreshSprints() {
+  await Promise.all([loadSprints(), loadTaskSprints(), loadTasks()])
+}
+
+async function moveTaskToSprint(sprintId) {
+  if (!selectedTask.value || !sprintId || movingToSprint.value) return
+  movingToSprint.value = true
+  taskMessage.value = ''
+  taskSuccess.value = ''
+  try {
+    selectedTask.value = await updateTask(selectedTask.value.id, { sprint_id: Number(sprintId) })
+    await loadTasks()
+    taskSuccess.value = 'Sprint da tarefa atualizada com sucesso.'
+  } catch (error) {
+    taskMessage.value = extractErrorMessage(error, 'Não foi possível alterar a sprint da tarefa.')
+    await loadTaskSprints()
+  } finally {
+    movingToSprint.value = false
+  }
+}
+
+async function changeTaskSprint(event) {
+  await moveTaskToSprint(event.target.value)
+  if (selectedTask.value) {
+    event.target.value = String(selectedTask.value.sprint?.id || '')
   }
 }
 
@@ -1016,7 +1084,7 @@ onMounted(async () => {
   }
 
   await loadProject()
-  await Promise.all([loadUsers(), loadTasks(), loadParticipants()])
+  await Promise.all([loadUsers(), loadTasks(), loadParticipants(), loadSprints(), loadTaskSprints()])
   if (route.hash === '#tarefas') {
     await nextTick()
     taskSection.value?.focus({ preventScroll: true })
@@ -1148,15 +1216,20 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </details>
   </section>
 
+  <ProjectSprints v-if="project && auth.hasPermission('sprints.view')" :project-id="project.id" :sprints="sprints" :can-create="auth.hasPermission('sprints.create')" :can-update="auth.hasPermission('sprints.update')" :can-start="auth.hasPermission('sprints.start')" :can-finish="auth.hasPermission('sprints.finish')" @updated="refreshSprints" />
+  <ErrorAlert :message="sprintError" />
+
   <section id="tarefas" ref="taskSection" tabindex="-1" v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
     <div class="table-panel-header">
       <div>
         <h2 class="fs-6 fw-semibold mb-0">Tarefas</h2>
         <div class="small text-muted-strong">
-          Projeto: {{ project.name }}
+          Projeto: {{ project.name }} | Sprint: {{ currentSprintLabel }}
         </div>
       </div>
       <div class="d-flex flex-wrap gap-2">
+        <label for="task-sprint-filter" class="visually-hidden">Filtrar por sprint</label>
+        <select id="task-sprint-filter" v-model="selectedSprintId" class="form-select form-select-sm w-auto" @change="loadTasks"><option value="">Todas as sprints</option><option v-for="sprint in filterSprints" :key="sprint.id" :value="sprint.id">{{ sprint.name }}</option></select>
         <span v-if="!canMoveTasks" class="small text-muted-strong align-self-center">Somente leitura</span>
         <div class="btn-group" role="group" aria-label="Modo de visualizacao das tarefas">
           <button type="button" class="btn btn-sm" :class="taskViewMode === 'kanban' ? 'btn-primary' : 'btn-outline-primary'" @click="taskViewMode = 'kanban'">Kanban</button>
@@ -1167,6 +1240,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </div>
 
     <ErrorAlert :message="taskMessage" />
+    <div v-if="taskSprintError" class="alert alert-danger mx-3" role="alert">{{ taskSprintError }} <button type="button" class="btn btn-sm btn-outline-danger" @click="loadTaskSprints">Tentar novamente</button></div>
     <div v-if="taskSuccess" role="status" class="alert alert-success mx-3 mt-3">{{ taskSuccess }}</div>
     <div v-if="taskUploadWarning" role="alert" class="alert alert-warning mx-3 mt-3">{{ taskUploadWarning }}</div>
 
@@ -1183,6 +1257,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             </div>
             <div class="modal-body p-0">
               <TaskForm
+                :sprints="taskSprints"
                 class="task-form--modal"
                 :mode="taskFormMode"
                 :can-upload-attachments="auth.hasPermission('attachments.upload')"
@@ -1204,7 +1279,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     <div v-if="loadingTasks" class="p-4"><LoadingSpinner label="Carregando tarefas" /></div>
     <div v-else-if="!taskStages.length" class="kanban-empty-state">Nenhuma raia ativa configurada para tarefas.</div>
     <div v-else-if="!allTasks.length" class="kanban-empty-state">
-      <div class="fw-semibold mb-1">Nenhuma tarefa cadastrada neste projeto.</div>
+      <div class="fw-semibold mb-1">{{ selectedSprintId ? 'Nenhuma tarefa nesta sprint.' : 'Nenhuma tarefa cadastrada neste projeto.' }}</div>
       <button v-if="auth.hasPermission('tasks.create')" type="button" class="btn btn-accent mt-2" @click="openCreateTaskForm">Nova Tarefa</button>
     </div>
 
@@ -1229,6 +1304,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <button type="button" class="kanban-card-link kanban-card-button" @click="openTaskDetail(task)">
               <span class="kanban-card-title">{{ task.title }}</span>
               <span class="kanban-card-client">{{ task.responsible?.name || 'Sem responsavel' }}</span>
+              <span class="kanban-card-meta">{{ task.sprint?.name || 'Sem sprint' }}</span>
               <span class="kanban-card-meta">{{ task.task_code }}</span><span v-if="task.subtasks_summary?.total" class="kanban-card-meta">Subtarefas {{ task.subtasks_summary.completed }}/{{ task.subtasks_summary.total }}</span>
               <StatusBadge :active="task.status?.slug !== 'CANCELADA'" :label="task.status?.name || task.status?.slug" />
             </button>
@@ -1243,6 +1319,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
         <thead>
           <tr>
             <th>Tarefa</th>
+            <th>Sprint</th>
             <th>Raia</th>
             <th>Status</th>
             <th>Responsavel</th><th>Subtarefas</th>
@@ -1254,6 +1331,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <td data-label="Tarefa">
               <button type="button" class="table-primary-link border-0 bg-transparent p-0" @click="openTaskDetail(task)">{{ task.task_code }} - {{ task.title }}</button>
             </td>
+            <td data-label="Sprint">{{ task.sprint?.name || 'Sem sprint' }}</td>
             <td data-label="Raia">{{ task.workflow_stage?.name || '-' }}</td>
             <td data-label="Status">{{ task.status?.name || '-' }}</td>
             <td data-label="Responsavel">{{ task.responsible?.name || 'Sem responsavel' }}</td><td data-label="Subtarefas">{{ task.subtasks_summary?.total ? `${task.subtasks_summary.completed}/${task.subtasks_summary.total}` : '-' }}</td>
@@ -1284,6 +1362,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                 <div class="d-flex flex-wrap gap-2">
                   <StatusBadge :active="selectedTask.status?.slug !== 'CANCELADA'" :label="selectedTask.status?.name || selectedTask.status?.slug" />
                   <span>{{ selectedTask.workflow_stage?.name || 'Raia nao informada' }}</span>
+                  <span>{{ selectedTask.sprint?.name || 'Sem sprint' }}</span>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                   <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
@@ -1293,6 +1372,12 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                 :stages="taskStages" :current-stage-id="selectedTask.workflow_stage.id" :item-name="selectedTask.title"
                 :busy="isMovingTask(selectedTask.id)" @move="moveTaskOnBoard(selectedTask, selectedTask.workflow_stage.id, $event)" />
               <ErrorAlert :message="taskMessage" />
+              <div v-if="auth.hasPermission('tasks.update')" class="mb-3">
+                <label for="task-sprint-change" class="form-label">Sprint da tarefa</label>
+                <select id="task-sprint-change" class="form-select" :value="selectedTask.sprint?.id || ''" :disabled="movingToSprint" @change="changeTaskSprint"><option value="" disabled>Selecione uma sprint</option><option v-if="selectedTask.sprint?.status === 'FINALIZADA'" :value="selectedTask.sprint.id">{{ selectedTask.sprint.name }} (finalizada)</option><option v-for="sprint in taskSprints" :key="sprint.id" :value="sprint.id">{{ sprint.name }}</option></select>
+                <button v-if="nextTaskSprint" type="button" class="btn btn-sm btn-outline-primary mt-2" :disabled="movingToSprint" @click="moveTaskToSprint(nextTaskSprint.id)">Levar para próxima sprint ({{ nextTaskSprint.name }})</button>
+                <p v-else class="form-text mb-0">Não há próxima sprint em planejamento ou iniciada.</p>
+              </div>
               <p v-if="taskSuccess" role="status" class="text-success">{{ taskSuccess }}</p>
               <form v-if="auth.hasPermission('tasks.update')" class="task-basic-form mb-3" @submit.prevent="saveTaskDetails">
                 <ErrorAlert :message="detailMessage" :errors="detailErrors" />

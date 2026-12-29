@@ -5,6 +5,7 @@ import { ALLOWED_ATTACHMENT_EXTENSIONS } from '@/services/attachmentService'
 import { formatAttachmentSize, validateAttachment } from '@/utils/attachmentUtils'
 
 const props = defineProps({
+  sprints: { type: Array, default: () => [] },
   canUploadAttachments: { type: Boolean, default: false },
   initialValue: {
     type: Object,
@@ -54,6 +55,7 @@ function selectFiles(event) {
 }
 
 const form = reactive({
+  sprint_id: '',
   title: '',
   description: '',
   responsible_user_id: '',
@@ -162,6 +164,7 @@ function submit() {
   }
 
   if (props.mode === 'create') {
+    payload.sprint_id = Number(form.sprint_id)
     payload.responsible_user_id = form.responsible_user_id ? Number(form.responsible_user_id) : null
     payload.collaborator_user_ids = form.collaborator_user_ids.map(Number)
   }
@@ -184,6 +187,15 @@ function submit() {
     <div class="form-section">
       <div class="section-heading">Dados da tarefa</div>
       <div class="row g-3">
+        <div v-if="mode === 'create'" class="col-12">
+          <label for="task_sprint" class="form-label">Sprint</label>
+          <select id="task_sprint" v-model="form.sprint_id" class="form-select" required>
+            <option value="" disabled>Selecione uma sprint</option>
+            <option v-for="sprint in sprints.filter((item) => item.status !== 'FINALIZADA')" :key="sprint.id" :value="sprint.id">{{ sprint.name }}</option>
+          </select>
+          <div v-if="!sprints.some((item) => item.status !== 'FINALIZADA')" class="form-text">É necessário cadastrar uma sprint em planejamento antes de criar tarefas.</div>
+          <div v-if="errors.sprint_id" class="invalid-feedback d-block">{{ errors.sprint_id[0] }}</div>
+        </div>
         <div class="col-12">
           <label for="task_title" class="form-label">Titulo</label>
           <input id="task_title" v-model.trim="form.title" type="text" class="form-control" :class="{ 'is-invalid': errors.title }" maxlength="200" required />

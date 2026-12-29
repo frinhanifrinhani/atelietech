@@ -9,13 +9,14 @@ class TaskResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $this->resource->loadMissing(['project.client', 'processStage', 'workflowStage.finalStatus', 'status', 'responsible', 'createdBy', 'collaborators']);
+        $this->resource->loadMissing(['project.client', 'sprint', 'processStage', 'workflowStage.finalStatus', 'status', 'responsible', 'createdBy', 'collaborators']);
 
         return [
             'id' => $this->id,
             'task_code' => $this->task_code,
             'title' => $this->title,
             'description' => $this->description,
+            'sprint' => $this->sprint ? ['id' => $this->sprint->id, 'number' => $this->sprint->number, 'name' => 'Sprint-'.$this->sprint->number, 'status' => $this->sprint->status] : null,
             'iteration_number' => $this->iteration_number,
             'project' => $this->project ? [
                 'id' => $this->project->id,

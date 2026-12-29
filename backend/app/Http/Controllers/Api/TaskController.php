@@ -31,6 +31,7 @@ class TaskController extends Controller
 
     public function kanban(Request $request, Project $project): JsonResponse
     {
+        $currentSprint = $project->sprints()->where('status', 'INICIADA')->first(['id', 'number']);
         return response()->json([
             'data' => [
                 'project' => [
@@ -42,6 +43,12 @@ class TaskController extends Controller
                         'name' => $project->currentProcessStage->name,
                     ] : null,
                 ],
+                'current_sprint' => $currentSprint ? [
+                    'id' => $currentSprint->id,
+                    'name' => 'Sprint-'.$currentSprint->number,
+                ] : null,
+                'sprint_filter_options' => $project->sprints()->orderBy('number')->get(['id', 'number'])
+                    ->map(fn ($sprint): array => ['id' => $sprint->id, 'name' => 'Sprint-'.$sprint->number])->values(),
                 'stages' => TaskKanbanStageResource::collection($this->tasks->kanban($project->load('currentProcessStage'), $request->query()))->resolve($request),
             ],
         ]);

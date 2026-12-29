@@ -15,6 +15,7 @@ class StoreTaskRequest extends FormRequest
     {
         return [
             'project_id' => ['required', 'integer', 'exists:projects,id'],
+            'sprint_id' => ['required', 'integer', 'exists:sprints,id'],
             'title' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string'],
             'responsible_user_id' => ['nullable', 'integer', 'exists:users,id'],
