@@ -17,8 +17,8 @@ describe('router permissions', () => {
     expect(allRoutes.find((route) => route.name === 'dashboard').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'clients.index').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'projects.index').meta.requiresAuth).toBe(true)
-    expect(allRoutes.find((route) => route.name === 'projects.kanban').meta.requiresAuth).toBe(true)
-    expect(allRoutes.find((route) => route.name === 'process-stages.index').meta.requiresAuth).toBe(true)
+    expect(allRoutes.find((route) => route.name === 'projects.kanban')).toBeUndefined()
+    expect(allRoutes.find((route) => route.name === 'process-stages.index')).toBeUndefined()
     expect(allRoutes.find((route) => route.name === 'task-workflow-stages.index').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'users.index').meta.requiresAuth).toBe(true)
     expect(allRoutes.find((route) => route.name === 'change-password').meta.requiresAuth).toBe(true)
@@ -46,10 +46,7 @@ describe('router permissions', () => {
     const allRoutes = flattenRoutes(routes)
 
     expect(allRoutes.find((route) => route.name === 'projects.index').meta.requiredPermission).toBe('projects.view')
-    expect(allRoutes.find((route) => route.name === 'projects.kanban').meta).toMatchObject({
-      requiredPermission: 'kanban.view',
-      additionalPermissions: ['projects.view'],
-    })
+    expect(allRoutes.find((route) => route.name === 'projects.kanban')).toBeUndefined()
     expect(allRoutes.find((route) => route.name === 'projects.create').meta.requiredPermission).toBe('projects.create')
     expect(allRoutes.find((route) => route.name === 'projects.show').meta.requiredPermission).toBe('projects.view')
     expect(allRoutes.find((route) => route.name === 'projects.edit').meta.requiredPermission).toBe('projects.update')
@@ -58,7 +55,7 @@ describe('router permissions', () => {
   it('declara permissoes necessarias nas rotas de etapas do processo', () => {
     const allRoutes = flattenRoutes(routes)
 
-    expect(allRoutes.find((route) => route.name === 'process-stages.index').meta.requiredPermission).toBe('process_stages.view')
+    expect(allRoutes.find((route) => route.name === 'process-stages.index')).toBeUndefined()
   })
 
   it('declara permissoes necessarias nas rotas de fluxo das tarefas', () => {

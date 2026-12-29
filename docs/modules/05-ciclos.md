@@ -1,5 +1,7 @@
 # Modulo 05 - Decisao historica: Projeto + Iteracao
 
+> Documento histórico. O modelo atual de projetos e tarefas está descrito em [Projetos](03-projetos.md) e [Tarefas](07-tarefas.md).
+
 ## Status
 
 O modulo funcional anteriormente planejado como entidade intermediaria de passagem pelo processo foi removido do MVP.

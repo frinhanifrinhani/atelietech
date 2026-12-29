@@ -51,6 +51,18 @@ class AuthTest extends TestCase
             ->assertJsonPath('data.must_change_password', false);
     }
 
+    public function test_token_expires_after_sixty_minutes(): void
+    {
+        $user = $this->createUser('administrador-geral');
+        $login = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password'])->assertOk()->assertJsonStructure(['token', 'expires_at']);
+        $token = $login->json('token');
+        $this->travel(59)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/auth/me')->assertOk()->assertJsonStructure(['expires_at']);
+        $this->travel(2)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
     public function test_authentication_routes_limit_attempts_independently(): void
     {
         for ($attempt = 0; $attempt < 10; $attempt++) {

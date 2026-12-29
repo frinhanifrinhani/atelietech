@@ -15,6 +15,7 @@ class Task extends Model
     protected $fillable = [
         'task_code',
         'project_id',
+        'sprint_id',
         'process_stage_id',
         'iteration_number',
         'current_workflow_stage_id',
@@ -46,6 +47,11 @@ class Task extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function sprint(): BelongsTo
+    {
+        return $this->belongsTo(Sprint::class);
     }
 
     public function processStage(): BelongsTo

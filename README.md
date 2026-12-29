@@ -1,6 +1,6 @@
 # Ateliê Tech
 
-Sistema de gestão operacional de clientes, projetos, etapas e iterações, tarefas, subtarefas e anexos, com Kanbans, dashboard e administração de permissões.
+Sistema de gestão operacional de clientes, projetos, sprints, tarefas, subtarefas e anexos, com Kanban de tarefas, dashboard e administração de permissões.
 
 - [Backend Laravel e API /api/v1](backend/README.md)
 - [Frontend Vue 3](frontend/README.md)

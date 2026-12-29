@@ -97,11 +97,29 @@ class PermissionMatrixTest extends TestCase
                 ->values()
                 ->all();
 
-            $permissions = [...$permissions, 'dashboard.view', 'kanban.view'];
+            $sprintPermissions = in_array('projects.view', $permissions, true) ? ['sprints.view'] : [];
+            if (in_array('projects.update', $permissions, true)) {
+                array_push($sprintPermissions, 'sprints.create', 'sprints.update', 'sprints.start', 'sprints.finish');
+            }
+            $permissions = [...$permissions, ...$sprintPermissions, 'dashboard.view', 'kanban.view'];
             sort($permissions);
 
             $this->assertSame($permissions, $actual, "Permissoes divergentes para {$roleSlug}.");
         }
+    }
+
+    public function test_sprint_permissions_migration_preserves_equivalent_existing_access(): void
+    {
+        $viewer = Role::query()->create(['name' => 'Leitura', 'slug' => 'teste-leitura', 'is_active' => true]);
+        $editor = Role::query()->create(['name' => 'Edição', 'slug' => 'teste-edicao', 'is_active' => true]);
+        $viewer->permissions()->sync(Permission::query()->where('slug', 'projects.view')->pluck('id'));
+        $editor->permissions()->sync(Permission::query()->whereIn('slug', ['projects.view', 'projects.update'])->pluck('id'));
+        $migration = require database_path('migrations/2026_12_30_000001_add_sprint_permissions.php');
+        $migration->up();
+        $this->assertEqualsCanonicalizing(['projects.view', 'sprints.view'], $viewer->permissions()->pluck('slug')->all());
+        $this->assertEqualsCanonicalizing(['projects.view', 'projects.update', 'sprints.view', 'sprints.create', 'sprints.update', 'sprints.start', 'sprints.finish'], $editor->permissions()->pluck('slug')->all());
+        $migration->up();
+        $this->assertCount(7, $editor->permissions()->get());
     }
 
     public function test_authorization_does_not_depend_on_role_display_name(): void

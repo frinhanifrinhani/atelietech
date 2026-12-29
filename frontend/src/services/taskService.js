@@ -20,8 +20,10 @@ export async function updateTask(id, payload) {
   return data.data
 }
 
-export async function moveTask(id, workflowStageId) {
-  const { data } = await api.post(`/tasks/${id}/move`, { task_workflow_stage_id: workflowStageId })
+export async function moveTask(id, workflowStageId, confirmPendingSubtasks = false) {
+  const payload = { task_workflow_stage_id: workflowStageId }
+  if (confirmPendingSubtasks) payload.confirm_pending_subtasks = true
+  const { data } = await api.post(`/tasks/${id}/move`, payload)
   return data.data
 }
 

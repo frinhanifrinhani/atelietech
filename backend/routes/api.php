@@ -35,7 +35,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::put('auth/change-password', [AuthController::class, 'changePassword']);
 
-    Route::middleware(['password.changed', 'project.access'])->group(function (): void {
+    Route::middleware(['password.changed', 'project.access', 'project.active'])->group(function (): void {
         Route::post('auth/profile/avatar', [ProfileAvatarController::class, 'update'])->middleware('throttle:10,1');
         Route::get('dashboard', DashboardController::class)->middleware('permission:dashboard.view');
         Route::get('role-permissions', [RolePermissionController::class, 'index']);
@@ -59,29 +59,29 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::delete('clients/{client}', [ClientController::class, 'destroy'])->middleware('permission:clients.delete');
 
         Route::get('projects', [ProjectController::class, 'index'])->middleware('permission:projects.view');
-        Route::get('projects/kanban', [ProjectController::class, 'kanban'])->middleware(['permission:projects.view', 'permission:kanban.view']);
         Route::get('projects/{project}/tasks/kanban', [TaskController::class, 'kanban'])->middleware('permission:tasks.view');
+        Route::get('projects/{project}/sprints', [\App\Http\Controllers\Api\SprintController::class, 'index'])->middleware(['permission:projects.view', 'permission:sprints.view']);
+        Route::get('projects/{project}/sprints/{sprint}/history', [\App\Http\Controllers\Api\SprintController::class, 'history'])->middleware(['permission:projects.view', 'permission:sprints.view', 'permission:sprints.history', 'permission:tasks.view']);
+        Route::get('projects/{project}/sprints/{sprint}/movements', [\App\Http\Controllers\Api\MovementHistoryController::class, 'sprint'])->middleware(['permission:projects.view', 'permission:sprints.view', 'permission:sprints.history']);
+        Route::get('projects/{project}/task-sprints', [\App\Http\Controllers\Api\SprintController::class, 'taskOptions'])->middleware(['permission:projects.view', 'permission:tasks.create,tasks.update']);
+        Route::post('projects/{project}/sprints', [\App\Http\Controllers\Api\SprintController::class, 'store'])->middleware('permission:sprints.create');
+        Route::patch('projects/{project}/sprints/{sprint}', [\App\Http\Controllers\Api\SprintController::class, 'update'])->middleware('permission:sprints.update');
+        Route::patch('projects/{project}/sprints/{sprint}/status', [\App\Http\Controllers\Api\SprintController::class, 'status'])->middleware('permission:sprints.start,sprints.finish');
+        Route::get('projects/{project}/task-assignees', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'taskAssignees'])->middleware(['permission:projects.view', 'permission:tasks.create,tasks.assign,subtasks.create,subtasks.assign']);
         Route::post('projects', [ProjectController::class, 'store'])->middleware('permission:projects.create');
         Route::get('projects/{project}/participants', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'index'])->middleware(['permission:projects.view', 'permission:projects.participants']);
         Route::get('projects/{project}/participant-candidates', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'candidates'])->middleware(['permission:projects.create', 'permission:projects.participants']);
         Route::post('projects/{project}/participants', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'store'])->middleware(['permission:projects.create', 'permission:projects.participants']);
         Route::delete('projects/{project}/participants/{user}', [\App\Http\Controllers\Api\ProjectParticipantController::class, 'destroy'])->middleware(['permission:projects.create', 'permission:projects.participants']);
         Route::get('projects/{project}', [ProjectController::class, 'show'])->middleware('permission:projects.view');
+        Route::get('projects/{project}/status-history', [\App\Http\Controllers\Api\MovementHistoryController::class, 'project'])->middleware(['permission:projects.view', 'permission:projects.history']);
         Route::match(['put', 'patch'], 'projects/{project}', [ProjectController::class, 'update'])->middleware('permission:projects.update');
         Route::patch('projects/{project}/status', [ProjectController::class, 'status'])->middleware('permission:projects.inactivate');
-        Route::get('projects/{project}/movements', [ProjectController::class, 'movements'])->middleware('permission:projects.view');
-        Route::post('projects/{project}/move', [ProjectController::class, 'move'])->middleware('permission:projects.move');
-        Route::post('projects/{project}/start-iteration', [ProjectController::class, 'startIteration'])->middleware('permission:projects.start_iteration');
+        Route::get('projects/{project}/movements', [ProjectController::class, 'movements'])->middleware(['permission:projects.view', 'permission:projects.history']);
         Route::post('projects/{project}/complete', [ProjectController::class, 'complete'])->middleware('permission:projects.complete');
         Route::post('projects/{project}/cancel', [ProjectController::class, 'cancel'])->middleware('permission:projects.cancel');
         Route::delete('projects/{project}', [ProjectController::class, 'destroy'])->middleware('permission:projects.delete');
 
-        Route::get('process-stages', [ProcessStageController::class, 'index'])->middleware('permission:process_stages.view');
-        Route::put('process-stages/reorder', [ProcessStageController::class, 'reorder'])->middleware('permission:process_stages.reorder');
-        Route::post('process-stages', [ProcessStageController::class, 'store'])->middleware('permission:process_stages.create');
-        Route::get('process-stages/{processStage}', [ProcessStageController::class, 'show'])->middleware('permission:process_stages.view');
-        Route::match(['put', 'patch'], 'process-stages/{processStage}', [ProcessStageController::class, 'update'])->middleware('permission:process_stages.update');
-        Route::patch('process-stages/{processStage}/status', [ProcessStageController::class, 'status'])->middleware('permission:process_stages.inactivate');
 
         Route::get('task-workflow-stages', [TaskWorkflowStageController::class, 'index'])->middleware('permission:task_workflow_stages.view');
         Route::get('task-workflow-stages/final-statuses', [TaskWorkflowStageController::class, 'finalStatuses'])->middleware('permission:task_workflow_stages.view');
@@ -92,6 +92,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::patch('task-workflow-stages/{taskWorkflowStage}/status', [TaskWorkflowStageController::class, 'status'])->middleware('permission:task_workflow_stages.inactivate');
 
         Route::get('tasks/{task}/subtasks', [SubtaskController::class, 'index'])->middleware('permission:subtasks.view');
+        Route::get('tasks/{task}/status-history', [\App\Http\Controllers\Api\MovementHistoryController::class, 'task'])->middleware(['permission:tasks.view', 'permission:tasks.history']);
         Route::post('tasks/{task}/subtasks', [SubtaskController::class, 'store'])->middleware('permission:subtasks.create');
         Route::get('subtasks/{subtask}', [SubtaskController::class, 'show'])->middleware('permission:subtasks.view');
         Route::match(['put', 'patch'], 'subtasks/{subtask}', [SubtaskController::class, 'update'])->middleware('permission:subtasks.update');

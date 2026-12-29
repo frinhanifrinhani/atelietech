@@ -58,6 +58,7 @@ class SubtaskManagementTest extends TestCase
         $task = $this->createTask($this->createProject());
         $responsible = $this->createUser('desenvolvedor', ['email' => 'responsavel-sub@example.com']);
         $collaborator = $this->createUser('desenvolvedor', ['email' => 'colaborador-sub@example.com']);
+        $task->project->participants()->attach([$responsible->id, $collaborator->id]);
 
         $this->actingAs($admin, 'sanctum')
             ->postJson("/api/v1/tasks/{$task->id}/subtasks", [
@@ -191,6 +192,7 @@ class SubtaskManagementTest extends TestCase
         $user = $this->createUser('desenvolvedor', ['email' => 'sub-dev1@example.com']);
         $other = $this->createUser('desenvolvedor', ['email' => 'sub-dev2@example.com']);
         $inactive = $this->createUser('desenvolvedor', ['email' => 'sub-inactive@example.com', 'is_active' => false]);
+        $subtask->task->project->participants()->attach([$user->id, $other->id]);
 
         $this->actingAs($admin, 'sanctum')
             ->putJson("/api/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $user->id])
@@ -239,11 +241,28 @@ class SubtaskManagementTest extends TestCase
         }
     }
 
+    public function test_subtask_new_assignments_require_project_participants_and_preserve_existing(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject();
+        $task = $this->createTask($project);
+        $outsider = $this->createUser('desenvolvedor');
+        $member = $this->createUser('desenvolvedor');
+        $project->participants()->attach($member->id);
+        $subtask = $this->createSubtask($task, ['responsible_user_id' => $outsider->id]);
+        $this->actingAs($admin, 'sanctum');
+        $this->patchJson("/api/v1/subtasks/{$subtask->id}", ['title' => 'Editada'])->assertOk()->assertJsonPath('data.responsible.id', $outsider->id);
+        $this->putJson("/api/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $member->id])->assertOk();
+        $this->putJson("/api/v1/subtasks/{$subtask->id}/responsible", ['responsible_user_id' => $outsider->id])->assertUnprocessable();
+        $this->postJson("/api/v1/subtasks/{$subtask->id}/collaborators", ['user_id' => $outsider->id])->assertUnprocessable();
+    }
+
     public function test_subtask_permissions_are_enforced_by_route(): void
     {
         $task = $this->createTask($this->createProject());
         $subtask = $this->createSubtask($task);
         $user = $this->createUser('desenvolvedor');
+        $task->project->participants()->attach($user->id);
 
         $this->getJson("/api/v1/tasks/{$task->id}/subtasks")->assertUnauthorized();
         $this->actingAs($this->createUserWithPermission('subtasks.view'), 'sanctum')->getJson("/api/v1/tasks/{$task->id}/subtasks")->assertOk();

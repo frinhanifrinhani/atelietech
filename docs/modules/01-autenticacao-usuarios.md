@@ -117,7 +117,7 @@ O arquivo `.env` permanece ignorado pelo Git. O `.env.example` contem apenas os 
 
 ## Matriz inicial de permissões
 
-Os perfis padrão incluem `dashboard.view` e `kanban.view`. As permissões dos perfis ativos podem ser ajustadas em [Administração → Permissões](11-administracao-permissoes.md).
+Os perfis padrão incluem `dashboard.view`; o Kanban de tarefas utiliza permissões de tarefas. As permissões dos perfis ativos podem ser ajustadas em [Administração → Permissões](11-administracao-permissoes.md).
 
 - Administrador Geral: todas as permissoes oficiais cadastradas.
 - Gerente: `clients.view`, `clients.create`, `clients.update`, `clients.delete`, `projects.view`, `projects.create`, `projects.update`, `projects.delete`, `tasks.view`, `tasks.create`, `tasks.update`, `tasks.assign`, `tasks.move`, `tasks.delete`.

@@ -62,14 +62,6 @@ const moduleCards = computed(() => [
     permission: 'projects.view',
   },
   {
-    title: 'Kanban',
-    description: 'Visualize o fluxo operacional dos projetos por etapa.',
-    route: '/projects/kanban',
-    icon: 'K',
-    permission: 'kanban.view',
-    requiresProjects: true,
-  },
-  {
     title: 'Usuarios',
     description: 'Gerencie acessos, perfis e dados dos usuarios da plataforma.',
     route: '/users',
@@ -83,13 +75,6 @@ const moduleCards = computed(() => [
     icon: 'T',
     permission: 'tasks.view',
     requiresProjects: true,
-  },
-  {
-    title: 'Etapas',
-    description: 'Configure as etapas do processo usadas no acompanhamento.',
-    route: '/process-stages',
-    icon: 'E',
-    permission: 'process_stages.view',
   },
   {
     title: 'Fluxo das Tarefas',
@@ -123,9 +108,6 @@ const moduleCards = computed(() => [
     </div>
 
     <div v-if="projects || tasks" class="row g-3 mb-3">
-      <div v-if="projects" class="col-12 col-xl">
-        <DashboardBarChart title="Projetos por Etapa do Processo" :rows="projects.by_stage" empty-label="Nenhuma etapa disponível." />
-      </div>
       <div v-if="tasks" class="col-12 col-xl">
         <DashboardStatusChart :rows="tasks.by_status" />
       </div>
@@ -143,8 +125,6 @@ const moduleCards = computed(() => [
             <tr>
               <th scope="col">Projeto</th>
               <th v-if="canViewClients" scope="col">Cliente</th>
-              <th scope="col">Etapa atual</th>
-              <th scope="col">Iteração</th>
               <th scope="col">Atualizado em</th>
             </tr>
           </thead>
@@ -152,8 +132,6 @@ const moduleCards = computed(() => [
             <tr v-for="project in projects.recent" :key="project.id">
               <td><RouterLink :to="{ name: 'projects.show', params: { id: project.id } }">{{ project.name }}</RouterLink></td>
               <td v-if="canViewClients">{{ project.client?.name ?? 'Indisponível' }}</td>
-              <td>{{ project.current_process_stage?.name ?? 'Sem etapa' }}</td>
-              <td>{{ project.iteration_number }}</td>
               <td>{{ formatDate(project.updated_at, '—') }}</td>
             </tr>
           </tbody>

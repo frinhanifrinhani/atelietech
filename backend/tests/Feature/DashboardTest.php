@@ -93,8 +93,6 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.tasks.in_progress', 3)
             ->assertJsonPath('data.tasks.completed', 4);
 
-        $this->assertSame([$stageB->id, $stageA->id, $stageC->id, $inactive->id], array_column($response->json('data.projects.by_stage'), 'id'));
-        $this->assertSame([1, 9, 0, 1], array_column($response->json('data.projects.by_stage'), 'count'));
         $this->assertEquals($taskCounts, array_column($response->json('data.tasks.by_status'), 'count', 'slug'));
 
         $this->actAsRole('desenvolvedor')->getJson('/api/v1/dashboard')->assertOk()

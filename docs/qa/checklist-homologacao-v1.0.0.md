@@ -1,5 +1,7 @@
 # Checklist de homologação v1.0.0
 
+> Registro histórico de QA: as verificações de etapas e Kanban de projetos refletem o modelo anterior. Consulte os módulos atuais de [Projetos](../modules/03-projetos.md) e [Tarefas](../modules/07-tarefas.md).
+
 Registre a versão, ambiente, navegador, perfil, evidência e resultado por cenário.
 
 - [ ] Login, logout, contas inativas, primeiro acesso e recuperação com e-mail real.

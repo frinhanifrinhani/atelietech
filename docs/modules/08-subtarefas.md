@@ -17,7 +17,7 @@ Fonte funcional e tecnica analisada:
 Implementar Subtarefas como decomposicao simples de uma Tarefa.
 
 ```text
-Cliente -> Projeto -> Iteracao -> Etapa do Processo -> Tarefa -> Subtarefas
+Cliente -> Projeto -> Tarefa -> Subtarefas
 ```
 
 Uma Subtarefa pertence obrigatoriamente a uma Tarefa. Nao existe Subtarefa independente, tela global de Subtarefas, Kanban proprio ou workflow configuravel de Subtarefas no MVP.
@@ -270,7 +270,7 @@ A interface exibe:
 
 Nao foi criado item de menu ou tela global de Subtarefas.
 
-## Relacao com Tarefa e RN22
+## Relacao com Tarefa
 
 Operacoes em Subtarefas nao alteram automaticamente:
 
@@ -281,7 +281,9 @@ Operacoes em Subtarefas nao alteram automaticamente:
 
 Todas as subtarefas concluidas nao concluem a Tarefa automaticamente.
 
-A RN22 continua baseada em Tarefas e em `task_workflow_stages.is_final`. Subtarefas nao participam diretamente da consulta de pendencias do Projeto.
+Uma tarefa com subtarefas pendentes pode ser concluída somente após confirmação explícita do usuário; a confirmação é registrada em auditoria. A conclusão da tarefa não altera automaticamente o status das subtarefas. Novas atribuições de responsáveis ou colaboradores exigem participantes ativos do projeto; vínculos antigos são preservados.
+
+A antiga RN22 de movimentacao de projeto entre etapas nao se aplica ao modelo atual.
 
 ## Permissoes
 

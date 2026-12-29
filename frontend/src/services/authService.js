@@ -43,5 +43,5 @@ export async function updateAvatar(file) {
 
 export async function me() {
   const { data } = await api.get('/auth/me')
-  return data.data
+  return { ...data.data, __expires_at: data.expires_at }
 }

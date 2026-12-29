@@ -1,5 +1,8 @@
 <script setup>
 import StageMoveControl from '@/components/StageMoveControl.vue'
+import ProjectSprints from '@/components/ProjectSprints.vue'
+import MovementHistory from '@/components/MovementHistory.vue'
+import { listProjectSprints, listTaskSprints } from '@/services/sprintService'
 import vDialogFocus from '@/components/dialogFocus'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -57,7 +60,7 @@ import {
   reopenSubtask,
   updateSubtask,
 } from '@/services/subtaskService'
-import { listUsers } from '@/services/userService'
+import { listTaskAssignees } from '@/services/userService'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/dateUtils'
 import { validateAttachment } from '@/utils/attachmentUtils'
@@ -101,6 +104,14 @@ async function changeParticipant(userId, remove = false) {
   finally { participantBusy.value = false }
 }
 const project = ref(null)
+const projectSprints = ref(null)
+const sprints = ref([])
+const taskSprints = ref([])
+const filterSprints = ref([])
+const selectedSprintId = ref('')
+const currentSprintLabel = ref('Não informada')
+const sprintError = ref('')
+const taskSprintError = ref('')
 const stages = ref([])
 const movements = ref([])
 const loading = ref(false)
@@ -111,6 +122,8 @@ const message = ref('')
 const movementMessage = ref('')
 const success = ref('')
 const confirmAction = ref(null)
+const cancellationNotes = ref('')
+const cancellationError = ref('')
 const showMoveForm = ref(false)
 const taskStages = ref([])
 const users = ref([])
@@ -119,6 +132,13 @@ const taskMessage = ref('')
 const taskSuccess = ref('')
 const showTaskForm = ref(false)
 const selectedTask = ref(null)
+const movingToSprint = ref(false)
+const nextTaskSprint = computed(() => {
+  const number = selectedTask.value?.sprint?.number
+  if (!Number.isInteger(number)) return null
+  return taskSprints.value.filter((sprint) => ['PLANEJAMENTO', 'INICIADA'].includes(sprint.status) && Number.isInteger(sprint.number) && sprint.number > number)
+    .sort((a, b) => a.number - b.number)[0] || null
+})
 const taskDraft = reactive({ title: '', description: '' })
 const taskOriginal = reactive({ title: '', description: '' })
 const taskDirty = computed(() => taskDraft.title !== taskOriginal.title || taskDraft.description !== taskOriginal.description)
@@ -132,6 +152,7 @@ const taskViewMode = ref('kanban')
 const draggedTask = ref(null)
 const draggedFromWorkflowStageId = ref(null)
 const movingTaskIds = ref(new Set())
+const pendingTaskMove = ref(null)
 const savingTask = ref(false)
 const taskErrors = ref({})
 const taskFormMessage = ref('')
@@ -180,14 +201,16 @@ const moveForm = reactive({
 })
 
 const isActive = computed(() => project.value?.status?.slug === 'ATIVO')
+const isTerminal = computed(() => ['CONCLUIDO', 'CANCELADO'].includes(project.value?.status?.slug))
+function canOperate(permission) { return isActive.value && auth.hasPermission(permission) }
 const canToggleStatus = computed(() => ['ATIVO', 'INATIVO'].includes(project.value?.status?.slug))
 const statusLabel = computed(() => project.value?.status?.name || project.value?.status?.slug || 'Nao informado')
-const canManageProject = computed(() => ['start_iteration', 'complete', 'cancel', 'update', 'delete']
-  .some((action) => auth.hasPermission('projects.' + action))
+const canManageProject = computed(() => ['update', 'delete'].some((action) => auth.hasPermission('projects.' + action))
+  || (!isTerminal.value && ['complete', 'cancel'].some((action) => auth.hasPermission('projects.' + action)))
   || (canToggleStatus.value && auth.hasPermission('projects.inactivate')))
 const taskFormMode = 'create'
 const taskFormTitle = 'Nova tarefa'
-const canMoveTasks = computed(() => auth.hasPermission('tasks.move'))
+const canMoveTasks = computed(() => canOperate('tasks.move'))
 const allTasks = computed(() => taskStages.value.flatMap((stage) => stage.tasks || []))
 const activeUsers = computed(() => users.value.filter((user) => user.is_active))
 const detailCollaboratorOptions = computed(() => activeUsers.value.filter((user) => (
@@ -265,7 +288,7 @@ async function loadStages() {
 }
 
 async function loadMovements() {
-  if (!project.value) {
+  if (!project.value || !auth.hasPermission('projects.history')) {
     return
   }
 
@@ -283,13 +306,12 @@ async function loadMovements() {
 }
 
 async function loadUsers() {
-  if (!auth.hasPermission('tasks.create') && !auth.hasPermission('tasks.assign')) {
+  if (!project.value || !['tasks.create', 'tasks.assign', 'subtasks.create', 'subtasks.assign'].some((permission) => auth.hasPermission(permission))) {
     return
   }
 
   try {
-    const response = await listUsers({ per_page: 50, status: 'active', sort: 'name', direction: 'asc' })
-    users.value = response.data || []
+    users.value = await listTaskAssignees(project.value.id)
   } catch {
     users.value = []
   }
@@ -304,12 +326,64 @@ async function loadTasks() {
   taskMessage.value = ''
 
   try {
-    const response = await listProjectTaskKanban(project.value.id)
+    const response = await listProjectTaskKanban(project.value.id, selectedSprintId.value ? { sprint_id: selectedSprintId.value } : {})
+    currentSprintLabel.value = response.current_sprint?.name || 'Nenhuma iniciada'
+    filterSprints.value = response.sprint_filter_options || []
     taskStages.value = (response.stages || []).map((stage) => ({ ...stage, tasks: stage.tasks || [] }))
   } catch (error) {
+    currentSprintLabel.value = 'Não disponível'
     taskMessage.value = extractErrorMessage(error, 'Nao foi possivel carregar tarefas.')
   } finally {
     loadingTasks.value = false
+  }
+}
+
+async function loadSprints() {
+  if (!project.value || !auth.hasPermission('sprints.view')) return
+  try {
+    sprints.value = await listProjectSprints(project.value.id)
+    sprintError.value = ''
+  } catch (error) {
+    sprintError.value = extractErrorMessage(error, 'Não foi possível carregar as sprints.')
+  }
+}
+
+async function loadTaskSprints() {
+  if (!project.value || (!canOperate('tasks.create') && !canOperate('tasks.update'))) return
+  try {
+    taskSprints.value = await listTaskSprints(project.value.id)
+    taskSprintError.value = ''
+  } catch (error) {
+    taskSprints.value = []
+    taskSprintError.value = extractErrorMessage(error, 'Não foi possível carregar as sprints para as tarefas.')
+  }
+}
+
+async function refreshSprints() {
+  await Promise.all([loadSprints(), loadTaskSprints(), loadTasks()])
+}
+
+async function moveTaskToSprint(sprintId) {
+  if (!selectedTask.value || !sprintId || movingToSprint.value) return
+  movingToSprint.value = true
+  taskMessage.value = ''
+  taskSuccess.value = ''
+  try {
+    selectedTask.value = await updateTask(selectedTask.value.id, { sprint_id: Number(sprintId) })
+    await loadTasks()
+    taskSuccess.value = 'Sprint da tarefa atualizada com sucesso.'
+  } catch (error) {
+    taskMessage.value = extractErrorMessage(error, 'Não foi possível alterar a sprint da tarefa.')
+    await loadTaskSprints()
+  } finally {
+    movingToSprint.value = false
+  }
+}
+
+async function changeTaskSprint(event) {
+  await moveTaskToSprint(event.target.value)
+  if (selectedTask.value) {
+    event.target.value = String(selectedTask.value.sprint?.id || '')
   }
 }
 
@@ -349,6 +423,11 @@ async function confirm() {
     return
   }
 
+  if (confirmAction.value === 'cancel' && !cancellationNotes.value.trim()) {
+    cancellationError.value = 'Informe uma justificativa para o cancelamento.'
+    return
+  }
+
   actionLoading.value = true
   message.value = ''
   success.value = ''
@@ -377,13 +456,17 @@ async function confirm() {
     }
 
     if (confirmAction.value === 'cancel') {
-      project.value = await cancelProject(project.value.id)
+      project.value = await cancelProject(project.value.id, { cancellation_notes: cancellationNotes.value.trim() })
+      cancellationNotes.value = ''
+      cancellationError.value = ''
       success.value = 'Projeto cancelado com sucesso.'
+      await refreshSprints()
     }
 
     confirmAction.value = null
   } catch (error) {
-    message.value = extractErrorMessage(error, 'Nao foi possivel concluir a operacao.')
+    if (confirmAction.value === 'cancel') cancellationError.value = extractErrorMessage(error, 'Não foi possível cancelar o projeto.')
+    else message.value = extractErrorMessage(error, 'Nao foi possivel concluir a operacao.')
   } finally {
     actionLoading.value = false
   }
@@ -413,7 +496,7 @@ async function submitTask(payload, files = []) {
   try {
     const created = await createTask({ ...payload, project_id: project.value.id })
     const failed = []
-    for (const file of auth.hasPermission('attachments.upload') ? files : []) {
+    for (const file of canOperate('attachments.upload') ? files : []) {
       try {
         await uploadTaskAttachment(created.id, file)
       } catch (error) {
@@ -559,8 +642,14 @@ async function completeTaskDrop(toWorkflowStageId) {
   await moveTaskOnBoard(task, fromWorkflowStageId, toWorkflowStageId)
 }
 
-async function moveTaskOnBoard(task, fromWorkflowStageId, toWorkflowStageId) {
+async function moveTaskOnBoard(task, fromWorkflowStageId, toWorkflowStageId, confirmed = false) {
   if (!task || fromWorkflowStageId === toWorkflowStageId || !canDragTask(task)) return
+  const destination = taskStages.value.find((stage) => stage.id === Number(toWorkflowStageId))
+  if (destination?.is_active === false) return
+  if (!confirmed && destination?.final_status?.slug === 'CONCLUIDA' && task.subtasks_summary?.pending > 0) {
+    pendingTaskMove.value = { task, fromWorkflowStageId, toWorkflowStageId }
+    return
+  }
 
   const snapshot = snapshotTaskStages()
   taskMessage.value = ''
@@ -569,16 +658,26 @@ async function moveTaskOnBoard(task, fromWorkflowStageId, toWorkflowStageId) {
   moveTaskLocally(task, toWorkflowStageId)
 
   try {
-    const updated = await moveTask(task.id, toWorkflowStageId)
+    const updated = confirmed ? await moveTask(task.id, toWorkflowStageId, true) : await moveTask(task.id, toWorkflowStageId)
     replaceTask(updated)
     if (selectedTask.value?.id === updated.id) selectedTask.value = updated
     taskSuccess.value = 'Tarefa movimentada com sucesso.'
   } catch (error) {
     restoreTaskStages(snapshot)
-    taskMessage.value = extractErrorMessage(error, 'Nao foi possivel mover a tarefa.')
+    if (!confirmed && error.response?.data?.errors?.confirm_pending_subtasks) {
+      pendingTaskMove.value = { task, fromWorkflowStageId, toWorkflowStageId }
+    } else {
+      taskMessage.value = extractErrorMessage(error, 'Nao foi possivel mover a tarefa.')
+    }
   } finally {
     setMovingTask(task.id, false)
   }
+}
+
+async function confirmTaskMoveWithPending() {
+  const pending = pendingTaskMove.value
+  pendingTaskMove.value = null
+  if (pending) await moveTaskOnBoard(pending.task, pending.fromWorkflowStageId, pending.toWorkflowStageId, true)
 }
 
 async function saveResponsible() {
@@ -672,7 +771,7 @@ function discardTaskChanges() {
 }
 
 async function saveTaskDetails() {
-  if (!selectedTask.value || !auth.hasPermission('tasks.update') || !taskDirty.value || savingTaskDetails.value) return
+  if (!selectedTask.value || !canOperate('tasks.update') || !taskDirty.value || savingTaskDetails.value) return
   savingTaskDetails.value = true
   detailMessage.value = ''
   detailErrors.value = {}
@@ -1000,7 +1099,7 @@ const confirmMessage = computed(() => {
     return 'Deseja iniciar uma nova iteracao deste projeto? O historico atual sera preservado e o projeto retornara a primeira etapa ativa do processo.'
   }
   if (confirmAction.value === 'complete') {
-    return 'Deseja concluir este projeto? O historico de etapas sera preservado.'
+    return 'Deseja concluir este projeto?'
   }
   if (confirmAction.value === 'cancel') {
     return 'Deseja cancelar este projeto? Isso altera o estado funcional, sem excluir o registro.'
@@ -1017,7 +1116,7 @@ onMounted(async () => {
   }
 
   await loadProject()
-  await Promise.all([loadStages(), loadMovements(), loadUsers(), loadTasks(), loadParticipants()])
+  await Promise.all([loadUsers(), loadTasks(), loadParticipants(), loadSprints(), loadTaskSprints()])
   if (route.hash === '#tarefas') {
     await nextTick()
     taskSection.value?.focus({ preventScroll: true })
@@ -1031,28 +1130,12 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
 <template>
   <PageHeader :title="project?.name || 'Projeto'">
     <template #actions>
-      <button
-        v-if="project && auth.hasPermission('projects.move')"
-        type="button"
-        class="btn btn-outline-primary"
-        @click="openMoveForm"
-      >
-        Mover etapa
-      </button>
       <a v-if="project && auth.hasPermission('tasks.view')" class="btn btn-accent" href="#tarefas">Ver tarefas</a>
       <div v-if="project && canManageProject" class="dropdown">
         <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Gerenciar projeto</button>
         <div class="dropdown-menu dropdown-menu-end">
           <button
-            v-if="project && auth.hasPermission('projects.start_iteration')"
-            type="button"
-            class="dropdown-item"
-            @click="confirmAction = 'iteration'"
-          >
-            Iniciar nova iteracao
-          </button>
-          <button
-            v-if="project && auth.hasPermission('projects.complete')"
+            v-if="project && !isTerminal && auth.hasPermission('projects.complete')"
             type="button"
             class="dropdown-item"
             @click="confirmAction = 'complete'"
@@ -1060,10 +1143,10 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             Concluir
           </button>
           <button
-            v-if="project && auth.hasPermission('projects.cancel')"
+            v-if="project && !isTerminal && auth.hasPermission('projects.cancel')"
             type="button"
             class="dropdown-item"
-            @click="confirmAction = 'cancel'"
+            @click="cancellationNotes = ''; cancellationError = ''; confirmAction = 'cancel'"
           >
             Cancelar
           </button>
@@ -1115,10 +1198,6 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
           <span v-else>{{ project.client?.company_name || 'Cliente nao informado' }}</span>
         </div>
       </div>
-      <div class="summary-date">
-        <div class="text-muted-strong small mb-1">Etapa atual · Iteração {{ project.iteration_number }}</div>
-        <div class="fw-semibold">{{ project.current_process_stage?.name || 'Não informada' }}</div>
-      </div>
     </div>
 
     <details class="project-metadata"><summary>Informações do projeto</summary>
@@ -1136,6 +1215,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
           <div>{{ project.description || 'Nao informado' }}</div>
         </div>
       </div>
+      <MovementHistory v-if="auth.hasPermission('projects.history')" :url="`/projects/${project.id}/status-history`" />
     </details>
   </section>
 
@@ -1169,64 +1249,31 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </details>
   </section>
 
-  <section v-if="project && showMoveForm" class="panel entity-form mt-3">
-    <div class="entity-form-header">
-      <div>
-        <h2 class="fs-5 mb-1">Mover etapa</h2>
-        <p class="text-muted-strong mb-0">Movimentacao direta do projeto na iteracao atual</p>
-      </div>
-    </div>
-    <form class="row g-3" @submit.prevent="submitMove">
-      <div v-if="moveError" class="col-12" role="alert">
-        <div class="alert alert-danger mb-0">
-          {{ moveError }}
-          <template v-if="moveBlockedByTasks && auth.hasPermission('tasks.view')">
-            <a class="alert-link" href="#tarefas">Revise as tarefas pendentes</a> antes de tentar novamente.
-          </template>
-        </div>
-      </div>
-      <div class="col-12 col-lg-5">
-        <label for="project_to_stage" class="form-label">Etapa de destino</label>
-        <select id="project_to_stage" v-model="moveForm.to_process_stage_id" class="form-select" :disabled="loadingStages" required>
-          <option value="" disabled>Selecione uma etapa</option>
-          <option v-for="stage in stages.filter(({ id }) => id !== project.current_process_stage?.id)" :key="stage.id" :value="stage.id">
-            {{ stage.name }}
-          </option>
-        </select>
-      </div>
-      <div class="col-12 col-lg-7">
-        <label for="project_move_justification" class="form-label">Justificativa</label>
-        <input id="project_move_justification" v-model.trim="moveForm.justification" type="text" class="form-control" :required="justificationRequired" :aria-invalid="justificationRequired && !moveForm.justification" />
-      </div>
-      <div class="col-12 d-flex justify-content-end gap-2">
-        <button type="button" class="btn btn-outline-secondary" :disabled="actionLoading" @click="showMoveForm = false">Cancelar</button>
-        <button type="submit" class="btn btn-accent" :disabled="actionLoading">
-          <span v-if="actionLoading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-          Mover
-        </button>
-      </div>
-    </form>
-  </section>
+  <ProjectSprints v-if="project && auth.hasPermission('sprints.view')" ref="projectSprints" :project-id="project.id" :sprints="sprints" :can-create="canOperate('sprints.create')" :can-update="canOperate('sprints.update')" :can-start="canOperate('sprints.start')" :can-finish="canOperate('sprints.finish')" :can-view-history="auth.hasPermission('tasks.view') && auth.hasPermission('sprints.history')" :can-view-status-history="auth.hasPermission('sprints.history')" @updated="refreshSprints" />
+  <ErrorAlert :message="sprintError" />
 
   <section id="tarefas" ref="taskSection" tabindex="-1" v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
     <div class="table-panel-header">
       <div>
         <h2 class="fs-6 fw-semibold mb-0">Tarefas</h2>
         <div class="small text-muted-strong">
-          Projeto: {{ project.name }} | Iteracao {{ project.iteration_number }} | Etapa: {{ project.current_process_stage?.name || 'Nao informado' }}
+          Projeto: {{ project.name }} | Sprint: {{ currentSprintLabel }}
         </div>
       </div>
       <div class="d-flex flex-wrap gap-2">
+        <label for="task-sprint-filter" class="visually-hidden">Filtrar por sprint</label>
+        <select id="task-sprint-filter" v-model="selectedSprintId" class="form-select form-select-sm w-auto" @change="loadTasks"><option value="">Todas as sprints</option><option v-for="sprint in filterSprints" :key="sprint.id" :value="sprint.id">{{ sprint.name }}</option></select>
         <span v-if="!canMoveTasks" class="small text-muted-strong align-self-center">Somente leitura</span>
         <div class="btn-group" role="group" aria-label="Modo de visualizacao das tarefas">
           <button type="button" class="btn btn-sm" :class="taskViewMode === 'kanban' ? 'btn-primary' : 'btn-outline-primary'" @click="taskViewMode = 'kanban'">Kanban</button>
           <button type="button" class="btn btn-sm" :class="taskViewMode === 'list' ? 'btn-primary' : 'btn-outline-primary'" @click="taskViewMode = 'list'">Lista</button>
         </div>
-        <button v-if="auth.hasPermission('tasks.create')" type="button" class="btn btn-accent btn-sm" @click="openCreateTaskForm">Nova Tarefa</button>
+        <button v-if="canOperate('tasks.create')" type="button" class="btn btn-accent btn-sm" @click="openCreateTaskForm">Nova Tarefa</button>
       </div>
     </div>
 
     <ErrorAlert :message="taskMessage" />
+    <div v-if="taskSprintError" class="alert alert-danger mx-3" role="alert">{{ taskSprintError }} <button type="button" class="btn btn-sm btn-outline-danger" @click="loadTaskSprints">Tentar novamente</button></div>
     <div v-if="taskSuccess" role="status" class="alert alert-success mx-3 mt-3">{{ taskSuccess }}</div>
     <div v-if="taskUploadWarning" role="alert" class="alert alert-warning mx-3 mt-3">{{ taskUploadWarning }}</div>
 
@@ -1237,19 +1284,24 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <div class="modal-header">
               <div>
                 <h2 class="modal-title fs-5">{{ taskFormTitle }}</h2>
-                <p class="text-muted-strong mb-0">A tarefa sera vinculada a iteracao e etapa atuais do projeto</p>
+                <p class="text-muted-strong mb-0">A tarefa será vinculada ao projeto.</p>
               </div>
               <button type="button" class="btn-close" :disabled="savingTask" @click="closeTaskForm"></button>
             </div>
             <div class="modal-body p-0">
               <TaskForm
+                :sprints="taskSprints"
+                :can-create-sprint="canOperate('sprints.create') && auth.hasPermission('sprints.view')"
+                :sprint-load-failed="Boolean(taskSprintError)"
+                @request-sprint="projectSprints?.openCreate()"
+                @reload-sprints="loadTaskSprints"
                 class="task-form--modal"
                 :mode="taskFormMode"
-                :can-upload-attachments="auth.hasPermission('attachments.upload')"
+                :can-upload-attachments="canOperate('attachments.upload')"
                 :users="users"
                 :loading="savingTask"
                 :errors="taskErrors"
-                :message="taskFormMessage"
+                :message="taskFormMessage || taskSprintError"
                 :show-header="false"
                 @submit="submitTask"
                 @cancel="closeTaskForm"
@@ -1264,14 +1316,14 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     <div v-if="loadingTasks" class="p-4"><LoadingSpinner label="Carregando tarefas" /></div>
     <div v-else-if="!taskStages.length" class="kanban-empty-state">Nenhuma raia ativa configurada para tarefas.</div>
     <div v-else-if="!allTasks.length" class="kanban-empty-state">
-      <div class="fw-semibold mb-1">Nenhuma tarefa cadastrada nesta etapa.</div>
-      <button v-if="auth.hasPermission('tasks.create')" type="button" class="btn btn-accent mt-2" @click="openCreateTaskForm">Nova Tarefa</button>
+      <div class="fw-semibold mb-1">{{ selectedSprintId ? 'Nenhuma tarefa nesta sprint.' : 'Nenhuma tarefa cadastrada neste projeto.' }}</div>
+      <button v-if="canOperate('tasks.create')" type="button" class="btn btn-accent mt-2" @click="openCreateTaskForm">Nova Tarefa</button>
     </div>
 
     <div v-else-if="taskViewMode === 'kanban'" class="kanban-board task-kanban-board" data-test="task-kanban-board">
       <section v-for="stage in taskStages" :key="stage.id" class="kanban-column" data-test="task-kanban-column" @dragover.prevent @drop.prevent="completeTaskDrop(stage.id)">
         <header class="kanban-column-header">
-          <h2>{{ stage.name }}</h2>
+          <h2>{{ stage.name }}<small v-if="stage.is_active === false"> (inativa)</small></h2>
           <span>{{ stage.tasks.length }}</span>
         </header>
         <div class="kanban-card-list">
@@ -1289,6 +1341,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <button type="button" class="kanban-card-link kanban-card-button" @click="openTaskDetail(task)">
               <span class="kanban-card-title">{{ task.title }}</span>
               <span class="kanban-card-client">{{ task.responsible?.name || 'Sem responsavel' }}</span>
+              <span class="kanban-card-meta">{{ task.sprint?.name || 'Sem sprint' }}</span>
               <span class="kanban-card-meta">{{ task.task_code }}</span><span v-if="task.subtasks_summary?.total" class="kanban-card-meta">Subtarefas {{ task.subtasks_summary.completed }}/{{ task.subtasks_summary.total }}</span>
               <StatusBadge :active="task.status?.slug !== 'CANCELADA'" :label="task.status?.name || task.status?.slug" />
             </button>
@@ -1303,6 +1356,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
         <thead>
           <tr>
             <th>Tarefa</th>
+            <th>Sprint</th>
             <th>Raia</th>
             <th>Status</th>
             <th>Responsavel</th><th>Subtarefas</th>
@@ -1314,12 +1368,13 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <td data-label="Tarefa">
               <button type="button" class="table-primary-link border-0 bg-transparent p-0" @click="openTaskDetail(task)">{{ task.task_code }} - {{ task.title }}</button>
             </td>
+            <td data-label="Sprint">{{ task.sprint?.name || 'Sem sprint' }}</td>
             <td data-label="Raia">{{ task.workflow_stage?.name || '-' }}</td>
             <td data-label="Status">{{ task.status?.name || '-' }}</td>
             <td data-label="Responsavel">{{ task.responsible?.name || 'Sem responsavel' }}</td><td data-label="Subtarefas">{{ task.subtasks_summary?.total ? `${task.subtasks_summary.completed}/${task.subtasks_summary.total}` : '-' }}</td>
             <td data-label="Acoes" class="text-end">
-              <button v-if="auth.hasPermission('tasks.update')" type="button" class="btn btn-sm btn-outline-primary me-2" @click="openTaskDetail(task)">Abrir</button>
-              <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmTask = task">Excluir</button>
+              <button v-if="canOperate('tasks.update')" type="button" class="btn btn-sm btn-outline-primary me-2" @click="openTaskDetail(task)">Abrir</button>
+              <button v-if="canOperate('tasks.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmTask = task">Excluir</button>
             </td>
           </tr>
         </tbody>
@@ -1344,17 +1399,25 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                 <div class="d-flex flex-wrap gap-2">
                   <StatusBadge :active="selectedTask.status?.slug !== 'CANCELADA'" :label="selectedTask.status?.name || selectedTask.status?.slug" />
                   <span>{{ selectedTask.workflow_stage?.name || 'Raia nao informada' }}</span>
+                  <span>{{ selectedTask.sprint?.name || 'Sem sprint' }}</span>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                  <button v-if="auth.hasPermission('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
+                  <button v-if="canOperate('tasks.delete')" type="button" class="btn btn-outline-danger btn-sm" @click="confirmTask = selectedTask">Excluir</button>
                 </div>
               </div>
+              <MovementHistory v-if="auth.hasPermission('tasks.history')" :key="selectedTask.id" :url="`/tasks/${selectedTask.id}/status-history`" />
               <StageMoveControl v-if="(canDragTask(selectedTask) || isMovingTask(selectedTask.id)) && selectedTask.workflow_stage?.id"
-                :stages="taskStages" :current-stage-id="selectedTask.workflow_stage.id" :item-name="selectedTask.title"
+                :stages="taskStages.filter((stage) => stage.is_active !== false)" :current-stage-id="selectedTask.workflow_stage.id" :item-name="selectedTask.title"
                 :busy="isMovingTask(selectedTask.id)" @move="moveTaskOnBoard(selectedTask, selectedTask.workflow_stage.id, $event)" />
               <ErrorAlert :message="taskMessage" />
+              <div v-if="canOperate('tasks.update') && auth.hasPermission('tasks.transfer_sprint')" class="mb-3">
+                <label for="task-sprint-change" class="form-label">Sprint da tarefa</label>
+                <select id="task-sprint-change" class="form-select" :value="selectedTask.sprint?.id || ''" :disabled="movingToSprint" @change="changeTaskSprint"><option value="" disabled>Selecione uma sprint</option><option v-if="selectedTask.sprint?.status === 'FINALIZADA'" :value="selectedTask.sprint.id">{{ selectedTask.sprint.name }} (finalizada)</option><option v-for="sprint in taskSprints" :key="sprint.id" :value="sprint.id">{{ sprint.name }}</option></select>
+                <button v-if="nextTaskSprint" type="button" class="btn btn-sm btn-outline-primary mt-2" :disabled="movingToSprint" @click="moveTaskToSprint(nextTaskSprint.id)">Levar para próxima sprint ({{ nextTaskSprint.name }})</button>
+                <p v-else class="form-text mb-0">Não há próxima sprint em planejamento ou iniciada.</p>
+              </div>
               <p v-if="taskSuccess" role="status" class="text-success">{{ taskSuccess }}</p>
-              <form v-if="auth.hasPermission('tasks.update')" class="task-basic-form mb-3" @submit.prevent="saveTaskDetails">
+              <form v-if="canOperate('tasks.update')" class="task-basic-form mb-3" @submit.prevent="saveTaskDetails">
                 <ErrorAlert :message="detailMessage" :errors="detailErrors" />
                 <div v-if="detailSuccess" role="status" class="alert alert-success">{{ detailSuccess }}</div>
                 <label for="task_detail_title" class="form-label">Titulo</label>
@@ -1365,15 +1428,13 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               </form>
               <div class="detail-grid">
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Projeto</div><div>{{ selectedTask.project?.name || project.name }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedTask.iteration_number }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Etapa</div><div>{{ selectedTask.process_stage?.name || '-' }}</div></div>
                 <div class="detail-item">
                   <div class="text-muted-strong small mb-1">Responsavel</div>
                   <div class="d-flex flex-wrap gap-2">
                     <span v-if="!selectedTask.responsible">Sem responsavel</span>
                     <span v-else class="rule-badge">
                       {{ selectedTask.responsible.name }}
-                      <button v-if="auth.hasPermission('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeResponsibleFromSelectedTask">Remover</button>
+                      <button v-if="canOperate('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeResponsibleFromSelectedTask">Remover</button>
                     </span>
                   </div>
                 </div>
@@ -1383,15 +1444,15 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                     <span v-if="!selectedTask.collaborators?.length">Nenhum colaborador</span>
                     <span v-for="user in selectedTask.collaborators" :key="user.id" class="rule-badge">
                       {{ user.name }}
-                      <button v-if="auth.hasPermission('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSelectedTask(user.id)">Remover</button>
+                      <button v-if="canOperate('tasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSelectedTask(user.id)">Remover</button>
                     </span>
                   </div>
                 </div>
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Abertura</div><div>{{ formatDate(selectedTask.opened_at, '-') }}</div></div>
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Inicio</div><div>{{ formatDate(selectedTask.started_at, '-') }}</div></div>
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Conclusao</div><div>{{ formatDate(selectedTask.completed_at, '-') }}</div></div>
-                <div v-if="!auth.hasPermission('tasks.update')" class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedTask.description || 'Nao informado' }}</div></div>
-                <div v-if="auth.hasPermission('tasks.assign')" class="detail-item detail-item--wide">
+                <div v-if="!canOperate('tasks.update')" class="detail-item detail-item--wide"><div class="text-muted-strong small mb-1">Descricao</div><div>{{ selectedTask.description || 'Nao informado' }}</div></div>
+                <div v-if="canOperate('tasks.assign')" class="detail-item detail-item--wide">
                   <div class="task-assignment-panel">
                     <div class="task-assignment-field">
                       <label for="task_detail_responsible" class="form-label">Responsavel</label>
@@ -1450,7 +1511,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               </div>
             </section>
 
-            <section v-if="auth.hasPermission('attachments.view') || auth.hasPermission('attachments.upload')" class="attachment-section mt-4">
+            <section v-if="auth.hasPermission('attachments.view') || canOperate('attachments.upload')" class="attachment-section mt-4">
               <div class="table-panel-header px-0">
                 <div>
                   <div class="fw-semibold">Anexos</div>
@@ -1460,7 +1521,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               <ErrorAlert :message="attachmentMessage" />
               <div v-if="attachmentSuccess" class="alert alert-success mt-3">{{ attachmentSuccess }}</div>
 
-              <form v-if="auth.hasPermission('attachments.upload')" class="attachment-upload" @submit.prevent="submitAttachment">
+              <form v-if="canOperate('attachments.upload')" class="attachment-upload" @submit.prevent="submitAttachment">
                 <div class="attachment-upload-field">
                   <label for="task_attachment_file" class="form-label">Arquivo</label>
                   <input
@@ -1495,7 +1556,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                       <span v-if="isDownloadingAttachment(attachment.id)" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
                       Baixar
                     </button>
-                    <button v-if="auth.hasPermission('attachments.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmAttachment = attachment">Excluir</button>
+                    <button v-if="canOperate('attachments.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmAttachment = attachment">Excluir</button>
                   </div>
                 </article>
               </div>
@@ -1507,7 +1568,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                   <div class="fw-semibold">Subtarefas</div>
                   <div class="small text-muted-strong">Total: {{ subtaskCounts.total }} | Concluidas: {{ subtaskCounts.completed }} | Pendentes: {{ subtaskCounts.pending }} | Canceladas: {{ subtaskCounts.cancelled }}</div>
                 </div>
-                <button v-if="auth.hasPermission('subtasks.create')" type="button" class="btn btn-accent btn-sm" @click="openCreateSubtaskForm">Nova subtarefa</button>
+                <button v-if="canOperate('subtasks.create')" type="button" class="btn btn-accent btn-sm" @click="openCreateSubtaskForm">Nova subtarefa</button>
               </div>
               <ErrorAlert :message="subtaskMessage" />
               <div v-if="subtaskSuccess" class="alert alert-success mt-3">{{ subtaskSuccess }}</div>
@@ -1519,7 +1580,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               <div v-if="loadingSubtasks" class="p-3"><LoadingSpinner label="Carregando subtarefas" /></div>
               <div v-else-if="!subtasks.length" class="kanban-empty-state text-start px-0">
                 <div class="fw-semibold mb-1">Nenhuma subtarefa cadastrada.</div>
-                <button v-if="auth.hasPermission('subtasks.create')" type="button" class="btn btn-accent btn-sm mt-2" @click="openCreateSubtaskForm">Nova Subtarefa</button>
+                <button v-if="canOperate('subtasks.create')" type="button" class="btn btn-accent btn-sm mt-2" @click="openCreateSubtaskForm">Nova Subtarefa</button>
               </div>
               <div v-else class="subtask-list">
                 <article v-for="subtask in subtasks" :key="subtask.id" class="subtask-item" data-test="subtask-item">
@@ -1532,30 +1593,30 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
                     <div v-if="subtask.description" class="small text-muted-strong mt-1">{{ subtask.description }}</div>
                   </div>
                   <div class="subtask-actions">
-                    <button v-if="auth.hasPermission('subtasks.update') && subtask.status?.slug === 'PENDENTE'" type="button" class="btn btn-sm btn-outline-success" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'complete')">Concluir</button>
-                    <button v-if="auth.hasPermission('subtasks.update') && subtask.status?.slug === 'PENDENTE'" type="button" class="btn btn-sm btn-outline-warning" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'cancel')">Cancelar</button>
-                    <button v-if="auth.hasPermission('subtasks.update') && ['CONCLUIDA', 'CANCELADA'].includes(subtask.status?.slug)" type="button" class="btn btn-sm btn-outline-primary" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'reopen')">Reabrir</button>
-                    <button v-if="auth.hasPermission('subtasks.update')" type="button" class="btn btn-sm btn-outline-primary" @click="openEditSubtaskForm(subtask)">Editar</button>
-                    <button v-if="auth.hasPermission('subtasks.assign')" type="button" class="btn btn-sm btn-outline-primary" @click="openSubtaskAssignment(subtask)">Atribuir</button>
-                    <button v-if="auth.hasPermission('subtasks.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmSubtask = subtask">Excluir</button>
+                    <button v-if="canOperate('subtasks.update') && subtask.status?.slug === 'PENDENTE'" type="button" class="btn btn-sm btn-outline-success" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'complete')">Concluir</button>
+                    <button v-if="canOperate('subtasks.update') && subtask.status?.slug === 'PENDENTE'" type="button" class="btn btn-sm btn-outline-warning" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'cancel')">Cancelar</button>
+                    <button v-if="canOperate('subtasks.update') && ['CONCLUIDA', 'CANCELADA'].includes(subtask.status?.slug)" type="button" class="btn btn-sm btn-outline-primary" :disabled="isSubtaskBusy(subtask.id)" @click="runSubtaskAction(subtask, 'reopen')">Reabrir</button>
+                    <button v-if="canOperate('subtasks.update')" type="button" class="btn btn-sm btn-outline-primary" @click="openEditSubtaskForm(subtask)">Editar</button>
+                    <button v-if="canOperate('subtasks.assign')" type="button" class="btn btn-sm btn-outline-primary" @click="openSubtaskAssignment(subtask)">Atribuir</button>
+                    <button v-if="canOperate('subtasks.delete')" type="button" class="btn btn-sm btn-outline-danger" @click="confirmSubtask = subtask">Excluir</button>
                   </div>
                   <div class="subtask-current-assignees">
                     <div>
                       <div class="text-muted-strong small mb-1">Responsavel</div>
                       <div class="d-flex flex-wrap gap-2">
                         <span v-if="!subtask.responsible" class="small">Sem responsavel</span>
-                        <span v-else class="rule-badge">{{ subtask.responsible.name }}<button v-if="auth.hasPermission('subtasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeResponsibleFromSubtask(subtask)">Remover</button></span>
+                        <span v-else class="rule-badge">{{ subtask.responsible.name }}<button v-if="canOperate('subtasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeResponsibleFromSubtask(subtask)">Remover</button></span>
                       </div>
                     </div>
                     <div>
                       <div class="text-muted-strong small mb-1">Colaboradores</div>
                       <div class="d-flex flex-wrap gap-2">
                         <span v-if="!subtask.collaborators?.length" class="small">Nenhum colaborador</span>
-                        <span v-for="user in subtask.collaborators" :key="user.id" class="rule-badge">{{ user.name }}<button v-if="auth.hasPermission('subtasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSubtask(subtask, user.id)">Remover</button></span>
+                        <span v-for="user in subtask.collaborators" :key="user.id" class="rule-badge">{{ user.name }}<button v-if="canOperate('subtasks.assign')" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="removeCollaboratorFromSubtask(subtask, user.id)">Remover</button></span>
                       </div>
                     </div>
                   </div>
-                  <div v-if="auth.hasPermission('subtasks.assign') && subtaskAssignmentForm.subtask_id === subtask.id" class="subtask-assignment-panel">
+                  <div v-if="canOperate('subtasks.assign') && subtaskAssignmentForm.subtask_id === subtask.id" class="subtask-assignment-panel">
                     <div class="task-assignment-field"><label for="subtask_detail_responsible" class="form-label">Responsavel</label><div class="assignee-autocomplete"><span v-if="subtaskResponsiblePreview" class="rule-badge">{{ subtaskResponsiblePreview.name }}<button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="subtaskAssignmentForm.responsible_user_id = ''; subtaskAssignmentForm.responsible_query = ''">Remover</button></span><input id="subtask_detail_responsible" v-model="subtaskAssignmentForm.responsible_query" type="text" list="subtask_detail_responsible_options" placeholder="Digite para buscar" @input="selectSubtaskResponsible" @change="selectSubtaskResponsible" @blur="selectSubtaskResponsible" /></div><datalist id="subtask_detail_responsible_options"><option v-for="user in activeUsers" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option></datalist></div>
                     <div class="task-assignment-action"><button type="button" class="btn btn-outline-primary task-assignment-button" @click="saveSubtaskResponsible">{{ subtask.responsible ? 'Alterar responsavel' : 'Adicionar responsavel' }}</button></div>
                     <div class="task-assignment-field"><label for="subtask_detail_collaborator" class="form-label">Colaborador</label><div class="assignee-autocomplete"><span v-for="user in subtaskCollaboratorPreviews" :key="user.id" class="rule-badge">{{ user.name }}<button type="button" class="btn btn-sm btn-link p-0 ms-2" @click="subtaskAssignmentForm.collaborator_preview_ids = subtaskAssignmentForm.collaborator_preview_ids.filter((id) => id !== user.id)">Remover</button></span><input id="subtask_detail_collaborator" v-model="subtaskAssignmentForm.collaborator_query" type="text" list="subtask_detail_collaborator_options" placeholder="Informe um ou mais colaboradores" @input="syncSubtaskCollaboratorPreviews" @keydown="formatSubtaskCollaboratorOnComma" @change="syncSubtaskCollaboratorPreviews" @blur="syncSubtaskCollaboratorPreviews" @keydown.enter.prevent="addCollaboratorsToSubtask" /></div><datalist id="subtask_detail_collaborator_options"><option v-for="user in subtaskCollaboratorOptions" :key="user.id" :value="userOptionLabel(user)">{{ user.name }}</option></datalist></div>
@@ -1580,60 +1641,36 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     />
   </Teleport>
 
-  <section v-if="project" class="panel mt-3">
-    <div class="table-panel-header">
-      <div>
-        <div class="fw-semibold">Historico de etapas</div>
-        <div class="small text-muted-strong">Movimentacoes agrupadas por iteracao</div>
-      </div>
-    </div>
-
-    <ErrorAlert :message="movementMessage" />
-
-    <div v-if="loadingMovements" class="p-4">
-      <LoadingSpinner label="Carregando historico" />
-    </div>
-    <div v-else-if="!movements.length" class="p-4 text-muted-strong">Nenhuma movimentacao registrada.</div>
-    <div v-else class="movement-history">
-      <div v-for="group in groupedMovements" :key="group.iteration" class="movement-group">
-        <div class="fw-semibold mb-2">Iteracao {{ group.iteration }}</div>
-        <div class="client-list-wrap">
-          <table class="table client-table align-middle mb-0">
-            <thead>
-              <tr>
-                <th>Movimento</th>
-                <th>Responsavel</th><th>Subtarefas</th>
-                <th>Pendencias</th>
-                <th>Data</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="movement in group.items" :key="movement.id">
-                <td data-label="Movimento">{{ movementLabel(movement) }}</td>
-                <td data-label="Responsavel">{{ movement.moved_by?.name || 'Sistema' }}</td>
-                <td data-label="Pendencias">
-                  {{ movement.pending_tasks_count || 0 }}
-                  <div v-if="movement.pending_tasks_justification" class="small text-muted-strong">
-                    {{ movement.pending_tasks_justification }}
-                  </div>
-                </td>
-                <td data-label="Data">{{ formatDate(movement.moved_at, '-') }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
+  <ConfirmModal
+    :show="Boolean(pendingTaskMove)"
+    title="Subtarefas pendentes"
+    message="Esta tarefa possui subtarefas pendentes. Deseja concluí-la mesmo assim?"
+    confirm-label="Concluir mesmo assim"
+    @cancel="pendingTaskMove = null"
+    @confirm="confirmTaskMoveWithPending"
+  />
 
   <ConfirmModal
-    :show="Boolean(confirmAction)"
+    :show="Boolean(confirmAction) && confirmAction !== 'cancel'"
     :busy="actionLoading"
     :title="confirmTitle"
     :message="confirmMessage"
     @cancel="confirmAction = null"
     @confirm="confirm"
   />
+
+  <Teleport to="body">
+    <div v-if="confirmAction === 'cancel'" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-label="Cancelar projeto" v-dialog-focus="() => { if (!actionLoading) confirmAction = null }">
+      <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title fs-5">Cancelar projeto</h2><button type="button" class="btn-close" aria-label="Fechar" :disabled="actionLoading" @click="confirmAction = null"></button></div>
+        <form @submit.prevent="confirm"><div class="modal-body">
+          <p>As tarefas abertas e as sprints em andamento ou planejamento serão canceladas. Projetos cancelados não podem ser reabertos.</p>
+          <div v-if="cancellationError" class="alert alert-danger" role="alert">{{ cancellationError }}</div>
+          <label for="project-cancellation-notes" class="form-label">Justificativa</label><textarea id="project-cancellation-notes" v-model="cancellationNotes" class="form-control" rows="4" maxlength="2000" required></textarea>
+        </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" :disabled="actionLoading" @click="confirmAction = null">Voltar</button><button type="submit" class="btn btn-danger" :disabled="actionLoading || !cancellationNotes.trim()">Cancelar projeto</button></div></form>
+      </div></div>
+    </div><div v-if="confirmAction === 'cancel'" class="modal-backdrop fade show"></div>
+  </Teleport>
 
   <ConfirmModal
     :show="Boolean(confirmSubtask)"
