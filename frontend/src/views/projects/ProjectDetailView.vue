@@ -182,7 +182,7 @@ const moveForm = reactive({
 const isActive = computed(() => project.value?.status?.slug === 'ATIVO')
 const canToggleStatus = computed(() => ['ATIVO', 'INATIVO'].includes(project.value?.status?.slug))
 const statusLabel = computed(() => project.value?.status?.name || project.value?.status?.slug || 'Nao informado')
-const canManageProject = computed(() => ['start_iteration', 'complete', 'cancel', 'update', 'delete']
+const canManageProject = computed(() => ['complete', 'cancel', 'update', 'delete']
   .some((action) => auth.hasPermission('projects.' + action))
   || (canToggleStatus.value && auth.hasPermission('projects.inactivate')))
 const taskFormMode = 'create'
@@ -1000,7 +1000,7 @@ const confirmMessage = computed(() => {
     return 'Deseja iniciar uma nova iteracao deste projeto? O historico atual sera preservado e o projeto retornara a primeira etapa ativa do processo.'
   }
   if (confirmAction.value === 'complete') {
-    return 'Deseja concluir este projeto? O historico de etapas sera preservado.'
+    return 'Deseja concluir este projeto?'
   }
   if (confirmAction.value === 'cancel') {
     return 'Deseja cancelar este projeto? Isso altera o estado funcional, sem excluir o registro.'
@@ -1017,7 +1017,7 @@ onMounted(async () => {
   }
 
   await loadProject()
-  await Promise.all([loadStages(), loadMovements(), loadUsers(), loadTasks(), loadParticipants()])
+  await Promise.all([loadUsers(), loadTasks(), loadParticipants()])
   if (route.hash === '#tarefas') {
     await nextTick()
     taskSection.value?.focus({ preventScroll: true })
@@ -1031,26 +1031,10 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
 <template>
   <PageHeader :title="project?.name || 'Projeto'">
     <template #actions>
-      <button
-        v-if="project && auth.hasPermission('projects.move')"
-        type="button"
-        class="btn btn-outline-primary"
-        @click="openMoveForm"
-      >
-        Mover etapa
-      </button>
       <a v-if="project && auth.hasPermission('tasks.view')" class="btn btn-accent" href="#tarefas">Ver tarefas</a>
       <div v-if="project && canManageProject" class="dropdown">
         <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Gerenciar projeto</button>
         <div class="dropdown-menu dropdown-menu-end">
-          <button
-            v-if="project && auth.hasPermission('projects.start_iteration')"
-            type="button"
-            class="dropdown-item"
-            @click="confirmAction = 'iteration'"
-          >
-            Iniciar nova iteracao
-          </button>
           <button
             v-if="project && auth.hasPermission('projects.complete')"
             type="button"
@@ -1115,10 +1099,6 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
           <span v-else>{{ project.client?.company_name || 'Cliente nao informado' }}</span>
         </div>
       </div>
-      <div class="summary-date">
-        <div class="text-muted-strong small mb-1">Etapa atual · Iteração {{ project.iteration_number }}</div>
-        <div class="fw-semibold">{{ project.current_process_stage?.name || 'Não informada' }}</div>
-      </div>
     </div>
 
     <details class="project-metadata"><summary>Informações do projeto</summary>
@@ -1169,51 +1149,12 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     </details>
   </section>
 
-  <section v-if="project && showMoveForm" class="panel entity-form mt-3">
-    <div class="entity-form-header">
-      <div>
-        <h2 class="fs-5 mb-1">Mover etapa</h2>
-        <p class="text-muted-strong mb-0">Movimentacao direta do projeto na iteracao atual</p>
-      </div>
-    </div>
-    <form class="row g-3" @submit.prevent="submitMove">
-      <div v-if="moveError" class="col-12" role="alert">
-        <div class="alert alert-danger mb-0">
-          {{ moveError }}
-          <template v-if="moveBlockedByTasks && auth.hasPermission('tasks.view')">
-            <a class="alert-link" href="#tarefas">Revise as tarefas pendentes</a> antes de tentar novamente.
-          </template>
-        </div>
-      </div>
-      <div class="col-12 col-lg-5">
-        <label for="project_to_stage" class="form-label">Etapa de destino</label>
-        <select id="project_to_stage" v-model="moveForm.to_process_stage_id" class="form-select" :disabled="loadingStages" required>
-          <option value="" disabled>Selecione uma etapa</option>
-          <option v-for="stage in stages.filter(({ id }) => id !== project.current_process_stage?.id)" :key="stage.id" :value="stage.id">
-            {{ stage.name }}
-          </option>
-        </select>
-      </div>
-      <div class="col-12 col-lg-7">
-        <label for="project_move_justification" class="form-label">Justificativa</label>
-        <input id="project_move_justification" v-model.trim="moveForm.justification" type="text" class="form-control" :required="justificationRequired" :aria-invalid="justificationRequired && !moveForm.justification" />
-      </div>
-      <div class="col-12 d-flex justify-content-end gap-2">
-        <button type="button" class="btn btn-outline-secondary" :disabled="actionLoading" @click="showMoveForm = false">Cancelar</button>
-        <button type="submit" class="btn btn-accent" :disabled="actionLoading">
-          <span v-if="actionLoading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-          Mover
-        </button>
-      </div>
-    </form>
-  </section>
-
   <section id="tarefas" ref="taskSection" tabindex="-1" v-if="project && auth.hasPermission('tasks.view')" class="panel mt-3 task-workspace">
     <div class="table-panel-header">
       <div>
         <h2 class="fs-6 fw-semibold mb-0">Tarefas</h2>
         <div class="small text-muted-strong">
-          Projeto: {{ project.name }} | Iteracao {{ project.iteration_number }} | Etapa: {{ project.current_process_stage?.name || 'Nao informado' }}
+          Projeto: {{ project.name }}
         </div>
       </div>
       <div class="d-flex flex-wrap gap-2">
@@ -1237,7 +1178,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
             <div class="modal-header">
               <div>
                 <h2 class="modal-title fs-5">{{ taskFormTitle }}</h2>
-                <p class="text-muted-strong mb-0">A tarefa sera vinculada a iteracao e etapa atuais do projeto</p>
+                <p class="text-muted-strong mb-0">A tarefa será vinculada ao projeto.</p>
               </div>
               <button type="button" class="btn-close" :disabled="savingTask" @click="closeTaskForm"></button>
             </div>
@@ -1264,7 +1205,7 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
     <div v-if="loadingTasks" class="p-4"><LoadingSpinner label="Carregando tarefas" /></div>
     <div v-else-if="!taskStages.length" class="kanban-empty-state">Nenhuma raia ativa configurada para tarefas.</div>
     <div v-else-if="!allTasks.length" class="kanban-empty-state">
-      <div class="fw-semibold mb-1">Nenhuma tarefa cadastrada nesta etapa.</div>
+      <div class="fw-semibold mb-1">Nenhuma tarefa cadastrada neste projeto.</div>
       <button v-if="auth.hasPermission('tasks.create')" type="button" class="btn btn-accent mt-2" @click="openCreateTaskForm">Nova Tarefa</button>
     </div>
 
@@ -1365,8 +1306,6 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
               </form>
               <div class="detail-grid">
                 <div class="detail-item"><div class="text-muted-strong small mb-1">Projeto</div><div>{{ selectedTask.project?.name || project.name }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Iteracao</div><div>{{ selectedTask.iteration_number }}</div></div>
-                <div class="detail-item"><div class="text-muted-strong small mb-1">Etapa</div><div>{{ selectedTask.process_stage?.name || '-' }}</div></div>
                 <div class="detail-item">
                   <div class="text-muted-strong small mb-1">Responsavel</div>
                   <div class="d-flex flex-wrap gap-2">
@@ -1579,52 +1518,6 @@ defineExpose({ completeTaskDrop, startTaskDrag, taskStages, allTasks, openTaskDe
       @confirm="discardTaskChanges"
     />
   </Teleport>
-
-  <section v-if="project" class="panel mt-3">
-    <div class="table-panel-header">
-      <div>
-        <div class="fw-semibold">Historico de etapas</div>
-        <div class="small text-muted-strong">Movimentacoes agrupadas por iteracao</div>
-      </div>
-    </div>
-
-    <ErrorAlert :message="movementMessage" />
-
-    <div v-if="loadingMovements" class="p-4">
-      <LoadingSpinner label="Carregando historico" />
-    </div>
-    <div v-else-if="!movements.length" class="p-4 text-muted-strong">Nenhuma movimentacao registrada.</div>
-    <div v-else class="movement-history">
-      <div v-for="group in groupedMovements" :key="group.iteration" class="movement-group">
-        <div class="fw-semibold mb-2">Iteracao {{ group.iteration }}</div>
-        <div class="client-list-wrap">
-          <table class="table client-table align-middle mb-0">
-            <thead>
-              <tr>
-                <th>Movimento</th>
-                <th>Responsavel</th><th>Subtarefas</th>
-                <th>Pendencias</th>
-                <th>Data</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="movement in group.items" :key="movement.id">
-                <td data-label="Movimento">{{ movementLabel(movement) }}</td>
-                <td data-label="Responsavel">{{ movement.moved_by?.name || 'Sistema' }}</td>
-                <td data-label="Pendencias">
-                  {{ movement.pending_tasks_count || 0 }}
-                  <div v-if="movement.pending_tasks_justification" class="small text-muted-strong">
-                    {{ movement.pending_tasks_justification }}
-                  </div>
-                </td>
-                <td data-label="Data">{{ formatDate(movement.moved_at, '-') }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
 
   <ConfirmModal
     :show="Boolean(confirmAction)"

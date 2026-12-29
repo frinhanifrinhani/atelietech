@@ -63,13 +63,9 @@ class ProjectService
         $status = $this->projectStatus(Status::PROJECT_ACTIVE);
 
         return DB::transaction(function () use ($data, $client, $status, $user): Project {
-            $stage = $this->initialStage();
-            $now = now();
-
             $project = $this->projects->create([
                 'client_id' => $client->id,
                 'status_id' => $status->id,
-                'current_process_stage_id' => $stage->id,
                 'iteration_number' => 1,
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
@@ -79,17 +75,6 @@ class ProjectService
                 $project->participants()->syncWithoutDetaching([$user->id]);
             }
 
-            $movement = $this->movements->create([
-                'project_id' => $project->id,
-                'iteration_number' => $project->iteration_number,
-                'from_process_stage_id' => null,
-                'to_process_stage_id' => $stage->id,
-                'moved_by_user_id' => $user?->id,
-                'pending_tasks_count' => 0,
-                'pending_tasks_justification' => null,
-                'moved_at' => $now,
-            ]);
-
             $this->auditLogs->record(
                 user: $user,
                 operation: 'CREATE',
@@ -97,16 +82,6 @@ class ProjectService
                 entityId: $project->id,
                 previousState: null,
                 newState: $this->auditState($project),
-            );
-
-            $this->auditLogs->record(
-                user: $user,
-                operation: 'MOVE',
-                entityType: 'PROJECT',
-                entityId: $project->id,
-                previousState: null,
-                newState: ['movement' => $this->movementAuditState($movement)],
-                justification: 'Entrada inicial do projeto no processo',
             );
 
             return $project;

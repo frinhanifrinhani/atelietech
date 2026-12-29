@@ -42,6 +42,33 @@ class TaskManagementTest extends TestCase
         ]);
     }
 
+    public function test_task_can_be_created_for_project_without_process_stage(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject(['current_process_stage_id' => null]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/v1/tasks', ['project_id' => $project->id, 'title' => 'Nova tarefa'])
+            ->assertCreated()->assertJsonPath('data.process_stage', null);
+    }
+
+    public function test_task_kanban_includes_all_project_tasks_across_legacy_stages_and_iterations(): void
+    {
+        $admin = $this->createUser('administrador-geral');
+        $project = $this->createProject(['iteration_number' => 2]);
+        $otherStage = ProcessStage::query()->where('id', '!=', $project->current_process_stage_id)->firstOrFail();
+        $old = $this->createTask($project, ['title' => 'Tarefa anterior', 'iteration_number' => 1, 'process_stage_id' => $otherStage->id]);
+        $current = $this->createTask($project, ['title' => 'Tarefa atual']);
+        $otherProject = $this->createProject(['name' => 'Outro projeto']);
+        $other = $this->createTask($otherProject, ['title' => 'Outro projeto']);
+
+        $response = $this->actingAs($admin, 'sanctum')->getJson("/api/v1/projects/{$project->id}/tasks/kanban")->assertOk();
+        $ids = collect($response->json('data.stages'))->flatMap(fn ($stage) => collect($stage['tasks'])->pluck('id'));
+        $this->assertTrue($ids->contains($old->id));
+        $this->assertTrue($ids->contains($current->id));
+        $this->assertFalse($ids->contains($other->id));
+    }
+
     public function test_tasks_and_collaborators_tables_have_expected_columns_constraints_and_relationships(): void
     {
         $this->assertTrue(Schema::hasTable('tasks'));
@@ -81,7 +108,7 @@ class TaskManagementTest extends TestCase
             ->assertJsonPath('data.task_code', 'TASK-000001')
             ->assertJsonPath('data.project.id', $project->id)
             ->assertJsonPath('data.iteration_number', 2)
-            ->assertJsonPath('data.process_stage.id', $project->current_process_stage_id)
+            ->assertJsonPath('data.process_stage', null)
             ->assertJsonPath('data.workflow_stage.id', $initialStage->id)
             ->assertJsonPath('data.status.slug', Status::TASK_OPEN)
             ->assertJsonPath('data.responsible.id', $responsible->id)
@@ -363,75 +390,6 @@ class TaskManagementTest extends TestCase
         $this->actingAs($this->createUserWithPermission('tasks.delete'), 'sanctum')->deleteJson("/api/v1/tasks/{$task->id}")->assertNoContent();
     }
 
-    public function test_rn22_blocks_requires_justification_records_count_and_ignores_old_iteration_or_other_stage_tasks(): void
-    {
-        $admin = $this->createUser('administrador-geral');
-        $project = $this->createProject(['iteration_number' => 2]);
-        $currentStage = $project->currentProcessStage;
-        $destination = ProcessStage::query()->where('id', '!=', $currentStage->id)->orderBy('sort_order')->firstOrFail();
-        $otherStage = ProcessStage::query()->whereNotIn('id', [$currentStage->id, $destination->id])->firstOrFail();
-
-        $this->createTask($project, ['title' => 'Pendente atual']);
-        $this->createTask($project, ['title' => 'Pendente antiga', 'iteration_number' => 1]);
-        $this->createTask($project, ['title' => 'Pendente outra etapa', 'process_stage_id' => $otherStage->id]);
-
-        $finalStage = TaskWorkflowStage::query()->where('is_final', true)->firstOrFail();
-        $finishedTask = $this->createTask($project, [
-            'title' => 'Finalizada com subtarefa pendente',
-            'current_workflow_stage_id' => $finalStage->id,
-            'status_id' => $this->taskStatus(Status::TASK_COMPLETED)->id,
-            'completed_at' => now(),
-        ]);
-        Subtask::query()->create([
-            'task_id' => $finishedTask->id,
-            'status_id' => Status::query()->where('entity_type', Status::SUBTASK)->where('slug', Status::SUBTASK_PENDING)->value('id'),
-            'title' => 'Subtarefa pendente nao conta na RN22',
-            'description' => null,
-            'responsible_user_id' => null,
-            'created_by_user_id' => null,
-            'completed_at' => null,
-        ]);
-
-        $currentStage->update(['require_completed_tasks' => true]);
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('to_process_stage_id');
-
-        $currentStage->update(['require_completed_tasks' => false]);
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $destination->id])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('justification');
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", [
-                'to_process_stage_id' => $destination->id,
-                'justification' => 'Pendencia aceita pelo cliente.',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.current_process_stage.id', $destination->id);
-
-        $this->assertDatabaseHas('project_stage_movements', [
-            'project_id' => $project->id,
-            'iteration_number' => 2,
-            'from_process_stage_id' => $currentStage->id,
-            'to_process_stage_id' => $destination->id,
-            'pending_tasks_count' => 1,
-            'pending_tasks_justification' => 'Pendencia aceita pelo cliente.',
-        ]);
-
-        $this->assertSame($currentStage->id, Task::query()->where('title', 'Pendente atual')->value('process_stage_id'));
-
-        $project->refresh();
-        $nextDestination = ProcessStage::query()->whereNotIn('id', [$project->current_process_stage_id])->orderBy('sort_order')->firstOrFail();
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/v1/projects/{$project->id}/move", ['to_process_stage_id' => $nextDestination->id])
-            ->assertOk();
-    }
-
     public function test_operational_flow_connects_client_project_task_attachment_and_dashboard(): void
     {
         config(['attachments.disk' => 'local']);
@@ -456,9 +414,6 @@ class TaskManagementTest extends TestCase
             'client_id' => $clientId,
         ])->assertCreated()->assertJsonPath('data.iteration_number', 1)->json('data');
         $projectId = $project['id'];
-        $origin = ProcessStage::query()->findOrFail($project['current_process_stage']['id']);
-        $origin->update(['require_completed_tasks' => true]);
-        $destination = ProcessStage::query()->where('sort_order', '>', $origin->sort_order)->orderBy('sort_order')->firstOrFail();
 
         $taskId = $this->postJson('/api/v1/tasks', [
             'project_id' => $projectId,
@@ -474,17 +429,12 @@ class TaskManagementTest extends TestCase
             ->assertCreated()->assertJsonMissingPath('data.path')->json('data.id');
         $this->get("/api/v1/attachments/{$attachmentId}/download")->assertDownload('requisitos.pdf');
 
-        $movement = ['to_process_stage_id' => $destination->id];
-        $this->postJson("/api/v1/projects/{$projectId}/move", $movement)
-            ->assertUnprocessable()->assertJsonValidationErrors('to_process_stage_id');
 
         $finalStage = TaskWorkflowStage::query()
             ->whereHas('finalStatus', fn ($query) => $query->where('slug', Status::TASK_COMPLETED))
             ->firstOrFail();
         $this->postJson("/api/v1/tasks/{$taskId}/move", ['task_workflow_stage_id' => $finalStage->id])
             ->assertOk()->assertJsonPath('data.status.slug', Status::TASK_COMPLETED);
-        $this->postJson("/api/v1/projects/{$projectId}/move", $movement)
-            ->assertOk()->assertJsonPath('data.current_process_stage.id', $destination->id);
 
         $this->getJson('/api/v1/dashboard')->assertOk()
             ->assertJsonPath('data.clients.active', 1)

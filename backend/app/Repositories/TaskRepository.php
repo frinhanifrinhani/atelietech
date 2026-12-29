@@ -49,8 +49,6 @@ class TaskRepository
 
                 $filters = array_merge([
                     'project_id' => $project->id,
-                    'iteration_number' => $project->iteration_number,
-                    'process_stage_id' => $project->current_process_stage_id,
                 ], $filters);
 
                 $this->applyFilters($query, $filters);
@@ -157,7 +155,7 @@ class TaskRepository
     /** @param array<string, mixed> $filters */
     private function applyFilters($query, array $filters): void
     {
-        foreach (['project_id', 'process_stage_id', 'iteration_number', 'current_workflow_stage_id', 'responsible_user_id'] as $field) {
+        foreach (['project_id', 'current_workflow_stage_id', 'responsible_user_id'] as $field) {
             $value = (int) ($filters[$field] ?? 0);
             if ($value > 0) {
                 $query->where($field, $value);

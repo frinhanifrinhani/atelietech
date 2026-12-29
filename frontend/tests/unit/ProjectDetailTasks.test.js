@@ -204,8 +204,8 @@ describe('ProjectDetailView tasks', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Projeto ERP')
-    expect(wrapper.text()).toContain('Iteracao 2')
-    expect(wrapper.text()).toContain('Implementação')
+    expect(wrapper.text()).not.toContain('Iteracao 2')
+    expect(wrapper.text()).not.toContain('Etapa atual')
     expect(wrapper.text()).toContain('Aberta')
     expect(wrapper.text()).toContain('Implementar endpoint')
     expect(listProjectTaskKanban).toHaveBeenCalledWith(10)
@@ -262,23 +262,11 @@ describe('ProjectDetailView tasks', () => {
     wrapper.unmount()
   })
 
-  it('aponta para as tarefas ao receber bloqueio da RN22 e mantém o formulário', async () => {
-    listProcessStages.mockResolvedValue({ data: [{ id: 3, name: 'Revisão' }] })
-    moveProject.mockRejectedValueOnce({ response: { status: 422, data: {
-      message: 'Existem tarefas pendentes nesta etapa.',
-      errors: { to_process_stage_id: ['Existem tarefas pendentes nesta etapa.'] },
-    } } })
+  it('não oferece movimentação de etapa de projeto', async () => {
     const wrapper = mountView(['projects.view', 'projects.move', 'tasks.view'])
     await flushPromises()
-    await wrapper.findAll('button').find((button) => button.text() === 'Mover etapa').trigger('click')
-    await wrapper.get('#project_to_stage').setValue(3)
-    await wrapper.get('#project_move_justification').setValue('Pendência em revisão')
-    await wrapper.get('#project_to_stage').element.form.dispatchEvent(new Event('submit', { cancelable: true }))
-    await flushPromises()
-
-    expect(moveProject).toHaveBeenCalledWith(10, { to_process_stage_id: 3, justification: 'Pendência em revisão' })
-    expect(wrapper.get('[role="alert"] a').attributes('href')).toBe('#tarefas')
-    expect(wrapper.get('#project_move_justification').element.value).toBe('Pendência em revisão')
+    expect(wrapper.text()).not.toContain('Mover etapa')
+    expect(moveProject).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

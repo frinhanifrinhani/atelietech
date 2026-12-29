@@ -175,7 +175,7 @@ function submit() {
     <div v-if="showHeader" class="entity-form-header">
       <div>
         <h2 class="fs-5 mb-1">{{ title }}</h2>
-        <p class="text-muted-strong mb-0">A tarefa sera vinculada a iteracao e etapa atuais do projeto</p>
+        <p class="text-muted-strong mb-0">A tarefa será vinculada ao projeto.</p>
       </div>
     </div>
 

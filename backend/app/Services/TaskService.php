@@ -81,7 +81,6 @@ class TaskService
             $task = $this->tasks->create([
                 'task_code' => $this->tasks->nextTaskCode(),
                 'project_id' => $project->id,
-                'process_stage_id' => $project->current_process_stage_id,
                 'iteration_number' => $project->iteration_number,
                 'current_workflow_stage_id' => $workflowStage->id,
                 'status_id' => $status->id,
@@ -265,10 +264,6 @@ class TaskService
 
         if ($project->status?->entity_type !== Status::PROJECT || $project->status?->slug !== Status::PROJECT_ACTIVE) {
             throw ValidationException::withMessages(['project_id' => ['Tarefas so podem ser criadas para projetos ativos.']]);
-        }
-
-        if (! $project->current_process_stage_id) {
-            throw ValidationException::withMessages(['project_id' => ['Projeto sem etapa atual definida.']]);
         }
 
         return $project;

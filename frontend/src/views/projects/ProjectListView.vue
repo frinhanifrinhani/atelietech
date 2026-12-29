@@ -154,7 +154,6 @@ onMounted(() => {
 <template>
   <PageHeader title="Projetos" subtitle="Consulte projetos e abra suas tarefas">
     <template #actions>
-      <RouterLink v-if="auth.hasPermission('kanban.view')" class="btn btn-outline-primary" to="/projects/kanban">Kanban</RouterLink>
       <RouterLink v-if="auth.hasPermission('projects.create')" class="btn btn-accent" to="/projects/create">
         Novo projeto
       </RouterLink>
@@ -261,7 +260,6 @@ onMounted(() => {
               </RouterLink>
               <div v-else class="fw-semibold">{{ project.name }}</div>
               <div class="small text-muted-strong">{{ project.description || 'Descricao nao informada' }}</div>
-              <RouterLink v-if="auth.hasPermission('tasks.view')" class="d-block small mt-1" :to="{ name: 'projects.show', params: { id: project.id }, hash: '#tarefas' }" :aria-label="'Ver tarefas de ' + project.name">Ver tarefas</RouterLink>
             </td>
             <td data-label="Cliente">
               <RouterLink

@@ -30,6 +30,7 @@ const editableIds = computed(() => new Set(permissions.value.filter((item) => !i
 const groups = computed(() => {
   const items = new Map()
   for (const permission of permissions.value) {
+    if (permission.slug.startsWith('process_stages.') || ['kanban.view', 'projects.move', 'projects.start_iteration'].includes(permission.slug)) continue
     const [group, action] = permission.slug.split('.')
     if (!items.has(group)) items.set(group, [])
     items.get(group).push({ ...permission, label: actionNames[action] ?? permission.description ?? permission.slug })
